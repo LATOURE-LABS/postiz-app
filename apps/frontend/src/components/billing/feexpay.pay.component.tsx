@@ -239,6 +239,7 @@ export const FeexpayPayComponent: FC = () => {
           {payment.periodEnd
             ? t('feexpay_paid_until', 'Your subscription is paid until {{date}}.', {
                 date: dayjs(payment.periodEnd).format('DD/MM/YYYY'),
+                interpolation: { escapeValue: false },
               })
             : t('feexpay_paid', 'Your subscription is active.')}
         </div>
@@ -351,9 +352,11 @@ export const FeexpayPayComponent: FC = () => {
                 channel.otpHint
                   ? t('feexpay_otp_hint', 'Dial {{code}} on your phone to get the code, then enter it here.', {
                       code: channel.otpHint.replace('{amount}', String(payment.amount)),
+                      interpolation: { escapeValue: false },
                     })
                   : t('feexpay_otp_hint_app', 'Create the payment code in your {{name}} app, then enter it here.', {
                       name: channel.name,
+                      interpolation: { escapeValue: false },
                     })
               }
             >
@@ -406,7 +409,10 @@ export const FeexpayPayComponent: FC = () => {
         {sending ? (
           <ReactLoading type="spin" color="currentColor" width={20} height={20} />
         ) : (
-          t('feexpay_pay_amount', 'Pay {{amount}}', { amount: formatFcfa(payment.amount) })
+          t('feexpay_pay_amount', 'Pay {{amount}}', {
+            amount: formatFcfa(payment.amount),
+            interpolation: { escapeValue: false },
+          })
         )}
       </button>
       <Link href="/billing" className="text-center text-[14px] text-textItemBlur underline">

@@ -1097,12 +1097,16 @@ const PaidUntil: FC<{ paidUntil: Date | string }> = ({ paidUntil }) => {
                 suspended: dayjs(graceEndsAt(new Date(paidUntil))).format(
                   'DD/MM/YYYY'
                 ),
+                interpolation: { escapeValue: false },
               }
             )
           : t(
               'prepaid_paid_until',
               'Your subscription is paid until {{date}}. It does not renew by itself: renew it before that date, by Mobile Money or card.',
-              { date: dayjs(paidUntil).format('DD/MM/YYYY') }
+              {
+                date: dayjs(paidUntil).format('DD/MM/YYYY'),
+                interpolation: { escapeValue: false },
+              }
             )}
       </div>
     </div>

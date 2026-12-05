@@ -98,6 +98,7 @@ const PaidUntilBanner: FC<{ paidUntil: string }> = ({ paidUntil }) => {
           suspended: dayjs(graceEndsAt(new Date(paidUntil))).format(
             'DD/MM/YYYY'
           ),
+          interpolation: { escapeValue: false },
         }
       )}
       {renew}

@@ -1,0 +1,63 @@
+---
+# Builds the Tamtam image (this fork) on every push to the `tamtam` branch,
+# the branch production runs, and publishes it to GHCR:
+#   ghcr.io/latoure-labs/tamtam:<short sha>  and  :latest
+name: "Tamtam image"
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - tamtam
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: tamtam-image
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: ${{ github.repository == 'LATOURE-LABS/postiz-app' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to ghcr
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Image tags
+        id: tags
+        run: |
+          short="${GITHUB_SHA::8}"
+          echo "short=$short" >> "$GITHUB_OUTPUT"
+          echo "version=tamtam-$short" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.dev
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          build-args: |
+            NEXT_PUBLIC_VERSION=${{ steps.tags.outputs.version }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          tags: |
+            ghcr.io/latoure-labs/tamtam:${{ steps.tags.outputs.short }}
+            ghcr.io/latoure-labs/tamtam:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

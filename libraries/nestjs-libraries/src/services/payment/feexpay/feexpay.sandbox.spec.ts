@@ -43,12 +43,18 @@ const enabled =
     expect(normalizeFeexpayStatus(status.status)).toBe('FAILED');
   });
 
-  it('sends back the first answer for the same idempotency key', async () => {
-    const key = randomUUID();
-    const body = { amount: 100, phoneNumber: '22997000000' };
-    const first = await client.requestToPay('mtn', body, key);
-    const second = await client.requestToPay('mtn', body, key);
-    expect(second.reference).toBe(first.reference);
+  // The docs (section Idempotence) replay the first answer for the same
+  // Idempotency-Key, but the sandbox ignores the header: on 2026-12-05 every
+  // call created a new transaction, without idempotency_code. Nothing here
+  // relies on it (a request is never re-sent by itself); this only checks
+  // the header is accepted.
+  it('accepts the Idempotency-Key header', async () => {
+    const response = await client.requestToPay(
+      'mtn',
+      { amount: 100, phoneNumber: '22997000000' },
+      randomUUID()
+    );
+    expect(normalizeFeexpayStatus(response.status)).toBe('SUCCESSFUL');
   });
 
   it('keeps callback_info on the transaction', async () => {

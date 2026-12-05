@@ -443,6 +443,8 @@ export class FeexpayProvider extends PaymentProviderAbstract {
       cancel_at: subscription?.cancelAt
         ? dayjs(subscription.cancelAt).toISOString()
         : null,
+      // nothing changed: no "set to cancel" email
+      unchanged: true,
     };
   }
 

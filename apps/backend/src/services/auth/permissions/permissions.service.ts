@@ -7,6 +7,10 @@ import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/in
 import dayjs from 'dayjs';
 import { WebhooksService } from '@gitroom/nestjs-libraries/database/prisma/webhooks/webhooks.service';
 import { AuthorizationActions, Sections } from './permission.exception.class';
+import {
+  arePlansEnforced,
+  currentTier,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
 
 export type AppAbility = Ability<[AuthorizationActions, Sections]>;
 
@@ -22,16 +26,19 @@ export class PermissionsService {
     const subscription =
       await this._subscriptionService.getSubscriptionByOrganizationId(orgId);
 
-    const tier =
-      subscription?.subscriptionTier ||
-      (!process.env.STRIPE_PUBLISHABLE_KEY ? 'PRO' : 'FREE');
+    const tier = currentTier(
+      subscription?.subscriptionTier,
+      !subscription && (await this._subscriptionService.isInTrial(orgId)),
+      'PRO'
+    );
 
+    // a subscription carries its own channel count, a trial has none
     const { channel, ...all } = pricing[tier];
     return {
       subscription,
       options: {
         ...all,
-        ...{ channel: tier === 'FREE' ? channel : -10 },
+        ...{ channel: tier === 'FREE' || !subscription ? channel : -10 },
       },
     };
   }
@@ -39,7 +46,7 @@ export class PermissionsService {
   // how many more channels the plan takes, counted like the CHANNEL check
   // below; undefined when there is no limit
   async channelsLeft(orgId: string) {
-    if (!process.env.STRIPE_PUBLISHABLE_KEY) {
+    if (!arePlansEnforced()) {
       return undefined;
     }
     const { subscription, options } = await this.getPackageOptions(orgId);
@@ -64,7 +71,7 @@ export class PermissionsService {
 
     if (
       requestedPermission.length === 0 ||
-      !process.env.STRIPE_PUBLISHABLE_KEY
+      !arePlansEnforced()
     ) {
       for (const [action, section] of requestedPermission) {
         can(action, section);

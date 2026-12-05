@@ -17,6 +17,10 @@ import { Organization, User } from '@prisma/client';
 import { IntegrationFunctionDto } from '@gitroom/nestjs-libraries/dtos/integrations/integration.function.dto';
 import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permissions.ability';
 import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import {
+  currentTier,
+  isInTrial,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
 import { ApiTags } from '@nestjs/swagger';
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
@@ -501,7 +505,8 @@ export class IntegrationsController {
     return this._integrationService.enableChannel(
       org.id,
       // @ts-ignore
-      org?.subscription?.totalChannels || pricing.FREE.channel,
+      org?.subscription?.totalChannels ||
+        pricing[currentTier(null, isInTrial(org), 'FREE')].channel,
       id
     );
   }

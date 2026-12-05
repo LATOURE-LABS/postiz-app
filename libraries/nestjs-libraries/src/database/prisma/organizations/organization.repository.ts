@@ -5,6 +5,10 @@ import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import { CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
+import {
+  arePlansEnforced,
+  newTrialEndsAt,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
 
 @Injectable()
 export class OrganizationRepository {
@@ -443,7 +447,7 @@ export class OrganizationRepository {
       });
 
     if (
-      process.env.STRIPE_PUBLISHABLE_KEY &&
+      arePlansEnforced() &&
       checkForSubscription?.subscription?.subscriptionTier ===
         SubscriptionTier.STANDARD
     ) {
@@ -482,6 +486,7 @@ export class OrganizationRepository {
         apiKey: AuthService.fixedEncryption(makeSecureId(20)),
         allowTrial: true,
         isTrailing: true,
+        trialEndsAt: newTrialEndsAt(),
         users: {
           create: {
             role: Role.SUPERADMIN,

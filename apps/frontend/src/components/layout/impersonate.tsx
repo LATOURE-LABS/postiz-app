@@ -1603,7 +1603,9 @@ export const Impersonate = () => {
                     X
                   </div>
                 </div>
-                {user?.tier?.current === 'FREE' && <Subscription />}
+                {(user?.tier?.current === 'FREE' || !!user?.trialEndsAt) && (
+                  <Subscription />
+                )}
                 {user?.tier?.team_members && <AddTeamMember />}
                 {billingEnabled && <ManageBilling />}
                 {billingEnabled && <GrantCredits />}

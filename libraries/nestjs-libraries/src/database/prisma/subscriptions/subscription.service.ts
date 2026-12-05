@@ -6,6 +6,7 @@ import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/o
 import { Organization } from '@prisma/client';
 import dayjs from 'dayjs';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
+import { isInTrial } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
 import {
   AuthorizationActions,
   Sections,
@@ -23,6 +24,18 @@ export class SubscriptionService {
   getSubscriptionByOrganizationId(organizationId: string) {
     return this._subscriptionRepository.getSubscriptionByOrganizationId(
       organizationId
+    );
+  }
+
+  async isInTrial(organizationId: string) {
+    return isInTrial(await this._organizationService.getOrgById(organizationId));
+  }
+
+  // What lets an organization publish: a subscription, or a trial not over yet
+  async hasActiveAccess(organizationId: string) {
+    return (
+      !!(await this._subscriptionRepository.getSubscription(organizationId)) ||
+      (await this.isInTrial(organizationId))
     );
   }
 

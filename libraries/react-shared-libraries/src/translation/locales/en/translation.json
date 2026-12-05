@@ -1129,5 +1129,9 @@
   "amount": "Amount",
   "granted_type": "Granted {{type}}",
   "credits_usage_tab": "Usage",
-  "grant_credits_tab": "Grant credits"
+  "grant_credits_tab": "Grant credits",
+  "trial_last_day": "Free trial: this is your last day",
+  "trial_days_left": "Free trial: {{days}} days left",
+  "trial_ended": "Your free trial has ended: scheduled posts are no longer published and nothing new can be created.",
+  "trial_choose_plan": "Choose a plan"
 }

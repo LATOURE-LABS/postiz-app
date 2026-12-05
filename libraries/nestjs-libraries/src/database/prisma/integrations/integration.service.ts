@@ -14,6 +14,7 @@ import {
 import { Integration, Organization } from '@prisma/client';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import dayjs from 'dayjs';
+import { arePlansEnforced } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { automationsEnabled } from '@gitroom/helpers/utils/automations.enabled';
@@ -531,7 +532,7 @@ export class IntegrationService {
       await this._integrationRepository.getIntegrationsList(org)
     ).filter((f) => !f.disabled);
     if (
-      !!process.env.STRIPE_PUBLISHABLE_KEY &&
+      arePlansEnforced() &&
       integrations.length >= totalChannels
     ) {
       throw new Error('You have reached the maximum number of channels');

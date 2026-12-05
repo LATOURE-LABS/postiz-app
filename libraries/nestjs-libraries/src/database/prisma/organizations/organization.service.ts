@@ -5,6 +5,10 @@ import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/n
 import { AddTeamMemberDto } from '@gitroom/nestjs-libraries/dtos/settings/add.team.member.dto';
 import { AdminAddTeamMemberDto } from '@gitroom/nestjs-libraries/dtos/settings/admin.add.team.member.dto';
 import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import {
+  currentTier,
+  isInTrial,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import dayjs from 'dayjs';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
@@ -132,10 +136,12 @@ export class OrganizationService {
   }
 
   async addTeamMemberByEmail(org: Organization, body: AdminAddTeamMemberDto) {
-    const tier =
+    const tier = currentTier(
       // @ts-ignore
-      org?.subscription?.subscriptionTier ||
-      (!process.env.STRIPE_PUBLISHABLE_KEY ? 'ULTIMATE' : 'FREE');
+      org?.subscription?.subscriptionTier,
+      isInTrial(org),
+      'ULTIMATE'
+    );
 
     if (!pricing[tier].team_members) {
       throw new HttpException(

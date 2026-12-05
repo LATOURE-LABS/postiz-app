@@ -1127,5 +1127,9 @@
   "amount": "Montant",
   "granted_type": "{{type}} : crédit accordé",
   "credits_usage_tab": "Utilisation",
-  "grant_credits_tab": "Accorder des crédits"
+  "grant_credits_tab": "Accorder des crédits",
+  "trial_last_day": "Essai gratuit : c'est votre dernier jour",
+  "trial_days_left": "Essai gratuit : il vous reste {{days}} jours",
+  "trial_ended": "Votre essai gratuit est terminé : les publications programmées ne partent plus et rien de nouveau ne peut être créé.",
+  "trial_choose_plan": "Choisir un plan"
 }

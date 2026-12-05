@@ -21,6 +21,11 @@ import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/o
 import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permissions.ability';
 import { getCookieUrlFromDomain } from '@gitroom/helpers/subdomain/subdomain.management';
 import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import {
+  arePlansEnforced,
+  currentTier,
+  isInTrial,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
 import { ApiTags } from '@nestjs/swagger';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
 import { UserDetailDto } from '@gitroom/nestjs-libraries/dtos/users/user.details.dto';
@@ -91,17 +96,24 @@ export class UsersController {
 
     const impersonate = req.cookies.impersonate || req.headers.impersonate;
     // @ts-ignore
+    const subscription = organization?.subscription;
+    const tier = currentTier(
+      subscription?.subscriptionTier,
+      isInTrial(organization),
+      'ULTIMATE'
+    );
     return {
       ...user,
       orgId: organization.id,
-      totalChannels: !process.env.STRIPE_PUBLISHABLE_KEY
+      totalChannels: !arePlansEnforced()
         ? 10000
-        : // @ts-ignore
-          organization?.subscription?.totalChannels || pricing.FREE.channel,
-      tier:
-        // @ts-ignore
-        organization?.subscription?.subscriptionTier ||
-        (!process.env.STRIPE_PUBLISHABLE_KEY ? 'ULTIMATE' : 'FREE'),
+        : subscription?.totalChannels || pricing[tier].channel,
+      tier,
+      // when the trial ends (or ended) for an organization without a subscription
+      trialEndsAt:
+        arePlansEnforced() && !subscription
+          ? organization.trialEndsAt || null
+          : null,
       // @ts-ignore
       role: organization?.users[0]?.role,
       // @ts-ignore

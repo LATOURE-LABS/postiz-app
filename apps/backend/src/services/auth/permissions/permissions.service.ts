@@ -43,6 +43,36 @@ export class PermissionsService {
     };
   }
 
+  // A brand counts once an active channel is in it: brands cannot be deleted,
+  // so an emptied one must not hold a slot of the plan
+  private async brandsInUse(orgId: string) {
+    return new Set(
+      (await this._integrationService.getIntegrationsList(orgId))
+        .filter((f) => !f.disabled && f.customerId)
+        .map((f) => f.customerId as string)
+    );
+  }
+
+  // Whether a channel can be moved into the brand named `customerName`: one
+  // already in use always can, a new one only while the plan has brands left
+  async canUseBrand(orgId: string, customerName: string) {
+    if (!customerName) {
+      return true;
+    }
+    const inUse = await this.brandsInUse(orgId);
+    const target = (await this._integrationService.customers(orgId)).find(
+      (c) => c.name === customerName || c.id === customerName
+    );
+    if (target && inUse.has(target.id)) {
+      return true;
+    }
+    return (
+      await this.check(orgId, new Date(), 'USER', [
+        [AuthorizationActions.Create, Sections.BRANDS],
+      ])
+    ).can(AuthorizationActions.Create, Sections.BRANDS);
+  }
+
   // how many more channels the plan takes, counted like the CHANNEL check
   // below; undefined when there is no limit
   async channelsLeft(orgId: string) {
@@ -58,12 +88,15 @@ export class PermissionsService {
     );
   }
 
+  // `provider` is the network of a channel about to be connected: a plan of N
+  // brands takes at most N accounts of each network
   async check(
     orgId: string,
     created_at: Date,
     permission: 'USER' | 'ADMIN' | 'SUPERADMIN',
     requestedPermission: Array<[AuthorizationActions, Sections]>,
-    refreshChannelId?: string
+    refreshChannelId?: string,
+    provider?: string
   ) {
     const { can, build } = new AbilityBuilder<
       Ability<[AuthorizationActions, Sections]>
@@ -102,13 +135,32 @@ export class PermissionsService {
           }
         }
 
-        const totalChannels = (
-          await this._integrationService.getIntegrationsList(orgId)
-        ).filter((f) => !f.refreshNeeded).length;
+        const channels = await this._integrationService.getIntegrationsList(
+          orgId
+        );
+        const totalChannels = channels.filter((f) => !f.refreshNeeded).length;
+
+        const sameNetwork = channels.filter(
+          (f) => !f.disabled && f.providerIdentifier === provider
+        ).length;
 
         if (
-          (options.channel && options.channel > totalChannels) ||
-          (subscription?.totalChannels || 0) > totalChannels
+          ((options.channel && options.channel > totalChannels) ||
+            (subscription?.totalChannels || 0) > totalChannels) &&
+          (options.brands === undefined ||
+            !provider ||
+            sameNetwork < options.brands)
+        ) {
+          can(action, section);
+          continue;
+        }
+      }
+
+      // a new brand (a customer the channels are grouped under)
+      if (section === Sections.BRANDS) {
+        if (
+          options.brands === undefined ||
+          (await this.brandsInUse(orgId)).size < options.brands
         ) {
           can(action, section);
           continue;

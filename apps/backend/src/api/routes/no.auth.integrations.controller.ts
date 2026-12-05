@@ -290,7 +290,9 @@ export class NoAuthIntegrationsController {
         org.id,
         org.createdAt,
         'USER',
-        [[AuthorizationActions.Create, Sections.CHANNEL]]
+        [[AuthorizationActions.Create, Sections.CHANNEL]],
+        undefined,
+        integration
       );
       if (!ability.can(AuthorizationActions.Create, Sections.CHANNEL)) {
         throw new NotEnoughScopes(
@@ -451,11 +453,16 @@ export class NoAuthIntegrationsController {
         org.id,
         id,
         body.pages,
-        async () =>
+        async (provider: string) =>
           (
-            await this._permissionsService.check(org.id, org.createdAt, 'USER', [
-              [AuthorizationActions.Create, Sections.CHANNEL],
-            ])
+            await this._permissionsService.check(
+              org.id,
+              org.createdAt,
+              'USER',
+              [[AuthorizationActions.Create, Sections.CHANNEL]],
+              undefined,
+              provider
+            )
           ).can(AuthorizationActions.Create, Sections.CHANNEL)
       );
     }

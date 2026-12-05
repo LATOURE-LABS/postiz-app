@@ -655,7 +655,7 @@ export class IntegrationService {
     org: string,
     id: string,
     allPages: any[],
-    canAddChannel: () => Promise<boolean>
+    canAddChannel: (provider: string) => Promise<boolean>
   ) {
     if (allPages.length > 100) {
       throw new HttpException('Too many pages selected', HttpStatus.BAD_REQUEST);
@@ -728,7 +728,10 @@ export class IntegrationService {
       }
       let copy: { id: string } | null = null;
       try {
-        if (!connected[i] && !(await canAddChannel())) {
+        if (
+          !connected[i] &&
+          !(await canAddChannel(getIntegration.providerIdentifier))
+        ) {
           failed.push({
             index: i,
             error: 'The channel limit of your plan was reached',

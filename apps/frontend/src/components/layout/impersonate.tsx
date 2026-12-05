@@ -5,7 +5,10 @@ import useSWR, { useSWRConfig } from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { Select } from '@gitroom/react/form/select';
-import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import {
+  offeredTiers,
+  pricing,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { setCookie } from '@gitroom/frontend/components/layout/layout.context';
@@ -622,13 +625,11 @@ export const Subscription = () => {
       <option>
         {t('add_free_subscription', '-- ADD FREE SUBSCRIPTION --')}
       </option>
-      {Object.keys(pricing)
-        .filter((f) => !f.includes('FREE'))
-        .map((key) => (
-          <option key={key} value={key}>
-            {key}
-          </option>
-        ))}
+      {offeredTiers.map((key) => (
+        <option key={key} value={key}>
+          {pricing[key].name || key}
+        </option>
+      ))}
     </Select>
   );
 };
@@ -1339,6 +1340,21 @@ const ViewNetworks = () => {
   );
 };
 
+const ViewClients = () => {
+  const t = useT();
+  const handleClick = useCallback(() => {
+    window.location.href = '/admin/clients';
+  }, []);
+  return (
+    <div
+      className="px-[10px] rounded-[4px] bg-green-700 text-white cursor-pointer whitespace-nowrap"
+      onClick={handleClick}
+    >
+      {t('view_clients', 'Clients')}
+    </div>
+  );
+};
+
 const ImportDebugPost = () => {
   const { openModal } = useModals();
   const t = useT();
@@ -1630,6 +1646,7 @@ export const Impersonate = () => {
                 <ViewErrors />
                 <ViewStats />
                 <ViewNetworks />
+                <ViewClients />
               </div>
             )}
           </div>

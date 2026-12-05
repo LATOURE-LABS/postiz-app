@@ -39,6 +39,7 @@ import { MoltbookProvider } from '@gitroom/nestjs-libraries/integrations/social/
 import {
   AuthorizationActions,
   Sections,
+  SubscriptionException,
 } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
 import { uniqBy } from 'lodash';
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
@@ -69,11 +70,16 @@ export class IntegrationsController {
         org.id,
         id,
         body.pages,
-        async () =>
+        async (provider: string) =>
           (
-            await this._permissionsService.check(org.id, org.createdAt, 'USER', [
-              [AuthorizationActions.Create, Sections.CHANNEL],
-            ])
+            await this._permissionsService.check(
+              org.id,
+              org.createdAt,
+              'USER',
+              [[AuthorizationActions.Create, Sections.CHANNEL]],
+              undefined,
+              provider
+            )
           ).can(AuthorizationActions.Create, Sections.CHANNEL)
       );
     }
@@ -83,6 +89,16 @@ export class IntegrationsController {
   @Get('/:identifier/internal-plugs')
   getInternalPlugs(@Param('identifier') identifier: string) {
     return this._integrationManager.getInternalPlugs(identifier);
+  }
+
+  // customers are the brands plans are counted in
+  private async checkBrand(orgId: string, customer: string) {
+    if (!(await this._permissionsService.canUseBrand(orgId, customer))) {
+      throw new SubscriptionException({
+        section: Sections.BRANDS,
+        action: AuthorizationActions.Create,
+      });
+    }
   }
 
   @Get('/customers')
@@ -105,6 +121,7 @@ export class IntegrationsController {
     @Param('id') id: string,
     @Body() body: { group: string }
   ) {
+    await this.checkBrand(org.id, body.group);
     return this._integrationService.updateIntegrationGroup(
       org.id,
       id,
@@ -118,6 +135,7 @@ export class IntegrationsController {
     @Param('id') id: string,
     @Body() body: { name: string }
   ) {
+    await this.checkBrand(org.id, body.name);
     return this._integrationService.updateOnCustomerName(org.id, id, body.name);
   }
 

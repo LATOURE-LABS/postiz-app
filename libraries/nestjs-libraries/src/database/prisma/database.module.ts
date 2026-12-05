@@ -62,6 +62,8 @@ import { AdminStatsRepository } from '@gitroom/nestjs-libraries/database/prisma/
 import { AdminStatsService } from '@gitroom/nestjs-libraries/database/prisma/admin-stats/admin-stats.service';
 import { ProviderAvailabilityRepository } from '@gitroom/nestjs-libraries/database/prisma/provider-availability/provider-availability.repository';
 import { ProviderAvailabilityService } from '@gitroom/nestjs-libraries/database/prisma/provider-availability/provider-availability.service';
+import { AdminClientsRepository } from '@gitroom/nestjs-libraries/database/prisma/admin-clients/admin-clients.repository';
+import { AdminClientsService } from '@gitroom/nestjs-libraries/database/prisma/admin-clients/admin-clients.service';
 
 @Global()
 @Module({
@@ -133,6 +135,8 @@ import { ProviderAvailabilityService } from '@gitroom/nestjs-libraries/database/
     AdminStatsService,
     ProviderAvailabilityRepository,
     ProviderAvailabilityService,
+    AdminClientsRepository,
+    AdminClientsService,
   ],
   get exports() {
     return this.providers;

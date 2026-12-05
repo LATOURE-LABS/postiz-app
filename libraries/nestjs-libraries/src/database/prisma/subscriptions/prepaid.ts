@@ -21,26 +21,72 @@ export const planPrice = (tier: PaidTier, period: PaidPeriod) => {
   return period === 'YEARLY' ? plan.year_price : plan.month_price;
 };
 
-// The period a new payment pays for. Renewing the plan already paid for
-// starts when the current period ends (paying early loses nothing). Any
-// other plan, or no running period, starts now.
+const unit = (period: string) => (period === 'YEARLY' ? 'year' : 'month');
+
+// What one millisecond of a plan costs, from its price and the length of a
+// period ending at `end` (months and years have different lengths)
+const pricePerMs = (tier: string, period: string, end: dayjs.Dayjs) => {
+  const length = end.diff(end.subtract(1, unit(period)));
+  return planPrice(tier as PaidTier, period as PaidPeriod) / length;
+};
+
+// The time left on the running period, converted into time of the new plan
+// at the new plan's price: a change of plan loses nothing
+export const prepaidCredit = (
+  current: { tier: string; period: string; cancelAt: Date },
+  tier: PaidTier,
+  period: PaidPeriod,
+  start: dayjs.Dayjs,
+  now = new Date()
+) => {
+  const currentEnd = dayjs(current.cancelAt);
+  const left = currentEnd.diff(dayjs(now));
+  if (left <= 0 || !pricing[current.tier]) {
+    return 0;
+  }
+  const value = left * pricePerMs(current.tier, current.period, currentEnd);
+  const newRate = pricePerMs(tier, period, start.add(1, unit(period)));
+  return Math.floor(value / newRate);
+};
+
+// The period a new payment pays for:
+// - renewing the plan already paid for (same plan, same period) starts when
+//   the current period ends: paying early loses nothing;
+// - another plan starts now, and the time left on the running period is
+//   added to it, converted at the new plan's price (prepaidCredit);
+// - with no running period (none, ended, or a plan given by hand) it
+//   starts now.
 export const nextPrepaidPeriod = (
-  current: { tier: string; cancelAt: Date | null } | null,
+  current: { tier: string; period: string; cancelAt: Date | null } | null,
   tier: PaidTier,
   period: PaidPeriod,
   now = new Date()
 ) => {
+  const running =
+    current?.cancelAt && dayjs(current.cancelAt).isAfter(now)
+      ? (current as { tier: string; period: string; cancelAt: Date })
+      : null;
+
   // whole seconds: the end is also stored as the subscription's cancelAt,
   // which is written from a unix timestamp
-  const start = (
-    current?.cancelAt &&
-    current.tier === tier &&
-    dayjs(current.cancelAt).isAfter(now)
-      ? dayjs(current.cancelAt)
-      : dayjs(now)
-  ).millisecond(0);
-  const end = start.add(1, period === 'YEARLY' ? 'year' : 'month');
-  return { start: start.toDate(), end: end.toDate() };
+  if (running && running.tier === tier && running.period === period) {
+    const start = dayjs(running.cancelAt).millisecond(0);
+    return {
+      start: start.toDate(),
+      end: start.add(1, unit(period)).toDate(),
+      creditMs: 0,
+    };
+  }
+
+  const start = dayjs(now).millisecond(0);
+  const creditMs = running
+    ? prepaidCredit(running, tier, period, start, now)
+    : 0;
+  const end = start
+    .add(1, unit(period))
+    .add(creditMs, 'millisecond')
+    .millisecond(0);
+  return { start: start.toDate(), end: end.toDate(), creditMs };
 };
 
 // The end of the grace period: the subscription is removed after it

@@ -346,7 +346,11 @@ export class FeexpayProvider extends PaymentProviderAbstract {
       );
     const { start, end } = nextPrepaidPeriod(
       current && current.provider === FEEXPAY_PROVIDER && !current.deletedAt
-        ? { tier: current.subscriptionTier, cancelAt: current.cancelAt }
+        ? {
+            tier: current.subscriptionTier,
+            period: current.period,
+            cancelAt: current.cancelAt,
+          }
         : null,
       payment.tier as PaidTier,
       payment.period as PaidPeriod

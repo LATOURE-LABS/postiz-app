@@ -26,7 +26,7 @@ describe('prepaid periods', () => {
   it('renews the same plan from the end of the running period', () => {
     const cancelAt = new Date('2026-12-20T00:00:00.000Z');
     const { start, end } = nextPrepaidPeriod(
-      { tier: 'STANDARD', cancelAt },
+      { tier: 'STANDARD', period: 'MONTHLY', cancelAt },
       'STANDARD',
       'MONTHLY',
       now
@@ -35,9 +35,72 @@ describe('prepaid periods', () => {
     expect(end.toISOString()).toBe('2027-01-20T00:00:00.000Z');
   });
 
+  it('changes plan now and converts the time left at the new price', () => {
+    // Solo monthly paid until 2027-01-05: a whole month (31 days) left
+    const cancelAt = new Date('2027-01-05T10:00:00.000Z');
+    const { start, end, creditMs } = nextPrepaidPeriod(
+      { tier: 'STANDARD', period: 'MONTHLY', cancelAt },
+      'PRO',
+      'MONTHLY',
+      now
+    );
+    expect(start.toISOString()).toBe(now.toISOString());
+    // 4 900 F of Solo left, worth 4 900 / 14 900 of a 31-day Pro month
+    const expected =
+      (31 * 24 * 3600 * 1000 * pricing.STANDARD.month_price) /
+      pricing.PRO.month_price;
+    expect(Math.abs(creditMs - expected)).toBeLessThan(1000);
+    expect(dayjs(end).diff(dayjs('2027-01-05T10:00:00.000Z'), 'ms')).toBeCloseTo(
+      creditMs,
+      -4
+    );
+  });
+
+  it('gives more time when moving to a cheaper plan', () => {
+    // Pro yearly with half a year left, moving to Solo monthly
+    const { end, creditMs } = nextPrepaidPeriod(
+      {
+        tier: 'PRO',
+        period: 'YEARLY',
+        cancelAt: dayjs(now).add(6, 'month').toDate(),
+      },
+      'STANDARD',
+      'MONTHLY',
+      now
+    );
+    expect(creditMs).toBeGreaterThan(0);
+    // about 74 500 F of Pro left buys about 15 months of Solo
+    expect(dayjs(end).diff(dayjs(now), 'month')).toBeGreaterThanOrEqual(15);
+  });
+
+  it('converts the time left when moving the same plan to yearly', () => {
+    const { start, creditMs } = nextPrepaidPeriod(
+      {
+        tier: 'STANDARD',
+        period: 'MONTHLY',
+        cancelAt: dayjs(now).add(10, 'day').toDate(),
+      },
+      'STANDARD',
+      'YEARLY',
+      now
+    );
+    expect(start.toISOString()).toBe(now.toISOString());
+    expect(creditMs).toBeGreaterThan(0);
+  });
+
+  it('gives no credit for a plan given by hand (no end date)', () => {
+    const { creditMs } = nextPrepaidPeriod(
+      { tier: 'STANDARD', period: 'MONTHLY', cancelAt: null },
+      'PRO',
+      'MONTHLY',
+      now
+    );
+    expect(creditMs).toBe(0);
+  });
+
   it('starts another plan now', () => {
     const { start } = nextPrepaidPeriod(
-      { tier: 'STANDARD', cancelAt: new Date('2026-12-20T00:00:00.000Z') },
+      { tier: 'STANDARD', period: 'MONTHLY', cancelAt: new Date('2026-12-20T00:00:00.000Z') },
       'PRO',
       'YEARLY',
       now
@@ -47,7 +110,7 @@ describe('prepaid periods', () => {
 
   it('starts now when the period is over (grace)', () => {
     const { start } = nextPrepaidPeriod(
-      { tier: 'STANDARD', cancelAt: new Date('2026-12-03T00:00:00.000Z') },
+      { tier: 'STANDARD', period: 'MONTHLY', cancelAt: new Date('2026-12-03T00:00:00.000Z') },
       'STANDARD',
       'MONTHLY',
       now

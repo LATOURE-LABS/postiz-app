@@ -958,8 +958,18 @@ export const MainBillingComponent: FC<{
               loading={loading && clicked === name}
               disabled={!!action.disabled || loading}
               note={
-                !prepaid &&
-                !!subscription &&
+                prepaid
+                  ? !!subscription?.cancelAt &&
+                    currentPackage !== name &&
+                    dayjs(subscription.cancelAt).isAfter(dayjs()) && (
+                      <div className="animate-fadeIn text-center">
+                        {t(
+                          'prepaid_credit_note',
+                          'The time left on your plan is added'
+                        )}
+                      </div>
+                    )
+                  : !!subscription &&
                 currentPackage !== name &&
                 name !== 'FREE' && (
                   <Prorate

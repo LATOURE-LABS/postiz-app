@@ -1251,5 +1251,6 @@
   "feexpay_pay_failed": "Le paiement n'a pas pu démarrer. Vérifiez les informations et réessayez.",
   "feexpay_payment_not_found": "Ce paiement n'existe pas",
   "feexpay_back_to_plans": "Retour aux plans",
-  "feexpay_unreachable": "Le service de paiement ne répond pas pour le moment. Réessayez dans un instant."
+  "feexpay_unreachable": "Le service de paiement ne répond pas pour le moment. Réessayez dans un instant.",
+  "prepaid_credit_note": "Le temps restant de votre plan est ajouté"
 }

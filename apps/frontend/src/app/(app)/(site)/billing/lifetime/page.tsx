@@ -1,11 +1,7 @@
-import { LifetimeDeal } from '@gitroom/frontend/components/billing/lifetime.deal';
+import { redirect } from 'next/navigation';
 export const dynamic = 'force-dynamic';
-import { Metadata } from 'next';
-import { isGeneralServerSide } from '@gitroom/helpers/utils/is.general.server.side';
-export const metadata: Metadata = {
-  title: `${isGeneralServerSide() ? 'Postiz' : 'Gitroom'} Lifetime deal`,
-  description: '',
-};
+
+// The lifetime deal is a Postiz Cloud offer, not sold on this install.
 export default async function Page() {
-  return <LifetimeDeal />;
+  return redirect('/billing');
 }

@@ -15,6 +15,8 @@ import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/o
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
+import { AiClientService } from '@gitroom/nestjs-libraries/ai/ai.client.service';
+import { AiUsageService } from '@gitroom/nestjs-libraries/database/prisma/ai-usage/ai-usage.service';
 import { OpenaiService } from '@gitroom/nestjs-libraries/openai/openai.service';
 import { DeepgramService } from '@gitroom/nestjs-libraries/deepgram/deepgram.service';
 import { organizationId } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
@@ -29,6 +31,7 @@ import {
   Sections,
   SubscriptionException,
 } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
+import { arePlansEnforced } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
 
 // A reason retrying can't change (private video, no minutes left, no speech):
 // the workflow stops and the message is what the customer reads
@@ -77,7 +80,9 @@ export class ClippingService {
     private _mediaService: MediaService,
     private _openAi: OpenaiService,
     private _deepgram: DeepgramService,
-    private _temporalService: TemporalService
+    private _temporalService: TemporalService,
+    private _aiClientService: AiClientService,
+    private _aiUsageService: AiUsageService
   ) {}
 
   // Every intermediate file is a flat key, because removeFile only keeps the
@@ -153,10 +158,10 @@ export class ClippingService {
     }
   }
 
-  // Minutes the organization can still spend. An install without billing has no
-  // plans to meter against, the same way image generation treats it
+  // Minutes the organization can still spend. An install without plans has
+  // nothing to meter against
   private async balance(organizationId: string) {
-    if (!process.env.STRIPE_PUBLISHABLE_KEY) {
+    if (!arePlansEnforced()) {
       return MAX_SOURCE_MINUTES;
     }
 
@@ -190,10 +195,19 @@ export class ClippingService {
       throw new HttpException('Only YouTube videos can be clipped', 400);
     }
 
-    if (org.isTrailing) {
+    // isTrailing is Stripe's trial: without Stripe it is never cleared
+    if (process.env.STRIPE_PUBLISHABLE_KEY && org.isTrailing) {
       throw new HttpException(
         `Clipping is not available in trial mode. To use it now, open ${process.env.FRONTEND_URL}/billing and click "End trial and pay now" (this charges the plan immediately). Only an admin or the super admin of the organization can end the trial and pay`,
         406
+      );
+    }
+
+    // the clips are picked by Claude at the end: no credit, no clipping
+    if (!(await this._aiUsageService.hasCredits(org.id))) {
+      throw new HttpException(
+        'You have used all the AI credits of this period.',
+        402
       );
     }
 
@@ -578,11 +592,17 @@ export class ClippingService {
       throw new ClippingStop('No speech was found in this video.');
     }
 
-    const picked = await this._openAi.pickClips(
-      clipping.title || '',
-      language,
-      segments,
-      clipping.maxClips
+    // a job: the organization of the AI request is given here
+    const picked = await this._aiClientService.run(
+      clipping.organizationId,
+      'clipping',
+      () =>
+        this._openAi.pickClips(
+          clipping.title || '',
+          language,
+          segments,
+          clipping.maxClips
+        )
     );
 
     const clips = picked

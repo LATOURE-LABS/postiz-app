@@ -17,15 +17,27 @@ export interface PricingInnerInterface {
   public_api: boolean;
   webhooks: number;
   autoPost: boolean;
+  // Plans can bill per brand: a brand is a business or an agency client, with
+  // one account per network, so a plan of N brands takes N accounts of each
+  // network. Undefined: no brand limit (upstream plans)
+  brands?: number;
+  // the name shown to customers
+  name?: string;
 }
 export interface PricingInterface {
   [key: string]: PricingInnerInterface;
 }
+// Prices are in FCFA (XOF), a year costs 10 months. Every plan has every
+// feature, plans only differ by their number of brands.
+export const PLAN_CURRENCY = 'XOF';
+
 export const pricing: PricingInterface = {
   FREE: {
     current: 'FREE',
+    name: 'Free',
     month_price: 0,
     year_price: 0,
+    brands: 0,
     channel: 0,
     image_generation_count: 0,
     posts_per_month: 0,
@@ -44,35 +56,17 @@ export const pricing: PricingInterface = {
   },
   STANDARD: {
     current: 'STANDARD',
-    month_price: 29,
-    year_price: 278,
-    channel: 5,
-    posts_per_month: 1000000,
-    image_generation_count: 20,
-    team_members: false,
-    ai: true,
-    community_features: false,
-    featured_by_gitroom: false,
-    import_from_channels: true,
-    image_generator: false,
-    public_api: true,
-    webhooks: 2,
-    autoPost: false,
-    generate_videos: 3,
-    clipping_minutes: 60,
-    automation_runs: 1000,
-  },
-  TEAM: {
-    current: 'TEAM',
-    month_price: 39,
-    year_price: 374,
+    name: 'Solo',
+    month_price: 4900,
+    year_price: 49000,
+    brands: 1,
     channel: 10,
     posts_per_month: 1000000,
     image_generation_count: 100,
-    community_features: true,
     team_members: true,
-    featured_by_gitroom: true,
     ai: true,
+    community_features: false,
+    featured_by_gitroom: false,
     import_from_channels: true,
     image_generator: true,
     public_api: true,
@@ -84,42 +78,72 @@ export const pricing: PricingInterface = {
   },
   PRO: {
     current: 'PRO',
-    month_price: 49,
-    year_price: 470,
-    channel: 30,
+    name: 'Pro',
+    month_price: 14900,
+    year_price: 149000,
+    brands: 5,
+    channel: 50,
     posts_per_month: 1000000,
-    image_generation_count: 300,
-    community_features: true,
+    image_generation_count: 100,
     team_members: true,
-    featured_by_gitroom: true,
     ai: true,
+    community_features: false,
+    featured_by_gitroom: false,
     import_from_channels: true,
     image_generator: true,
     public_api: true,
-    webhooks: 30,
+    webhooks: 10,
     autoPost: true,
-    generate_videos: 30,
-    clipping_minutes: 300,
-    automation_runs: 10000,
+    generate_videos: 10,
+    clipping_minutes: 120,
+    automation_runs: 3000,
   },
   ULTIMATE: {
     current: 'ULTIMATE',
-    month_price: 99,
-    year_price: 950,
-    channel: 100,
+    name: 'Agency',
+    month_price: 34900,
+    year_price: 349000,
+    brands: 15,
+    channel: 150,
     posts_per_month: 1000000,
-    image_generation_count: 500,
-    community_features: true,
+    image_generation_count: 100,
     team_members: true,
-    featured_by_gitroom: true,
     ai: true,
+    community_features: false,
+    featured_by_gitroom: false,
     import_from_channels: true,
     image_generator: true,
     public_api: true,
-    webhooks: 10000,
+    webhooks: 10,
     autoPost: true,
-    generate_videos: 60,
-    clipping_minutes: 600,
-    automation_runs: 30000,
+    generate_videos: 10,
+    clipping_minutes: 120,
+    automation_runs: 3000,
+  },
+  // not offered, kept for the code paths and rows that still name it
+  TEAM: {
+    current: 'TEAM',
+    name: 'Pro',
+    month_price: 14900,
+    year_price: 149000,
+    brands: 5,
+    channel: 50,
+    posts_per_month: 1000000,
+    image_generation_count: 100,
+    team_members: true,
+    ai: true,
+    community_features: false,
+    featured_by_gitroom: false,
+    import_from_channels: true,
+    image_generator: true,
+    public_api: true,
+    webhooks: 10,
+    autoPost: true,
+    generate_videos: 10,
+    clipping_minutes: 120,
+    automation_runs: 3000,
   },
 };
+
+// The plans customers can subscribe to, in display order
+export const offeredTiers = ['STANDARD', 'PRO', 'ULTIMATE'];

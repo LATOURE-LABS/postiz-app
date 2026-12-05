@@ -17,6 +17,10 @@ import { Organization, User } from '@prisma/client';
 import { IntegrationFunctionDto } from '@gitroom/nestjs-libraries/dtos/integrations/integration.function.dto';
 import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permissions.ability';
 import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import {
+  currentTier,
+  isInTrial,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
 import { ApiTags } from '@nestjs/swagger';
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
@@ -35,6 +39,7 @@ import { MoltbookProvider } from '@gitroom/nestjs-libraries/integrations/social/
 import {
   AuthorizationActions,
   Sections,
+  SubscriptionException,
 } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
 import { uniqBy } from 'lodash';
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
@@ -65,11 +70,16 @@ export class IntegrationsController {
         org.id,
         id,
         body.pages,
-        async () =>
+        async (provider: string) =>
           (
-            await this._permissionsService.check(org.id, org.createdAt, 'USER', [
-              [AuthorizationActions.Create, Sections.CHANNEL],
-            ])
+            await this._permissionsService.check(
+              org.id,
+              org.createdAt,
+              'USER',
+              [[AuthorizationActions.Create, Sections.CHANNEL]],
+              undefined,
+              provider
+            )
           ).can(AuthorizationActions.Create, Sections.CHANNEL)
       );
     }
@@ -79,6 +89,18 @@ export class IntegrationsController {
   @Get('/:identifier/internal-plugs')
   getInternalPlugs(@Param('identifier') identifier: string) {
     return this._integrationManager.getInternalPlugs(identifier);
+  }
+
+  // customers are the brands plans are counted in
+  private async checkBrand(orgId: string, customer: string, channelId: string) {
+    if (
+      !(await this._permissionsService.canUseBrand(orgId, customer, channelId))
+    ) {
+      throw new SubscriptionException({
+        section: Sections.BRANDS,
+        action: AuthorizationActions.Create,
+      });
+    }
   }
 
   @Get('/customers')
@@ -101,6 +123,7 @@ export class IntegrationsController {
     @Param('id') id: string,
     @Body() body: { group: string }
   ) {
+    await this.checkBrand(org.id, body.group, id);
     return this._integrationService.updateIntegrationGroup(
       org.id,
       id,
@@ -114,6 +137,7 @@ export class IntegrationsController {
     @Param('id') id: string,
     @Body() body: { name: string }
   ) {
+    await this.checkBrand(org.id, body.name, id);
     return this._integrationService.updateOnCustomerName(org.id, id, body.name);
   }
 
@@ -256,7 +280,12 @@ export class IntegrationsController {
     if (
       !this._integrationManager
         .getAllowedSocialsIntegrations()
-        .includes(integration)
+        .includes(integration) ||
+      !(await this._integrationService.canStartConnection(
+        org.id,
+        integration,
+        refresh
+      ))
     ) {
       throw new Error('Integration not allowed');
     }
@@ -489,14 +518,27 @@ export class IntegrationsController {
   }
 
   @Post('/enable')
-  enableChannel(
+  async enableChannel(
     @GetOrgFromRequest() org: Organization,
     @Body('id') id: string
   ) {
+    const channel = (
+      await this._integrationService.getIntegrationsList(org.id)
+    ).find((f) => f.id === id);
+    if (
+      channel &&
+      !(await this._permissionsService.canEnableChannel(org.id, channel))
+    ) {
+      throw new SubscriptionException({
+        section: Sections.CHANNEL,
+        action: AuthorizationActions.Create,
+      });
+    }
     return this._integrationService.enableChannel(
       org.id,
       // @ts-ignore
-      org?.subscription?.totalChannels || pricing.FREE.channel,
+      org?.subscription?.totalChannels ||
+        pricing[currentTier(null, isInTrial(org), 'FREE')].channel,
       id
     );
   }

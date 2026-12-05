@@ -184,6 +184,8 @@ export const useMenuItem = () => {
       path: 'https://affiliate.postiz.com',
       role: ['ADMIN', 'SUPERADMIN', 'USER'],
       requireBilling: true,
+      // Postiz Cloud affiliate program, not offered on this install
+      hide: true,
     },
     {
       name: t('billing', 'Billing'),

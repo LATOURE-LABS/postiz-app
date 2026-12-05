@@ -14,6 +14,7 @@ import {
 import { Integration, Organization } from '@prisma/client';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import dayjs from 'dayjs';
+import { arePlansEnforced } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { automationsEnabled } from '@gitroom/helpers/utils/automations.enabled';
@@ -294,6 +295,25 @@ export class IntegrationService {
     return this._integrationRepository.getIntegrationById(org, id);
   }
 
+  // A connection can start when the provider is open to new channels
+  // (/admin/networks), or when it reconnects a channel of that provider the
+  // organization already has (refresh = its internal id), whatever the
+  // provider's state.
+  async canStartConnection(org: string, integration: string, refresh?: string) {
+    if (
+      await this._integrationManager.isAvailableForNewConnections(integration)
+    ) {
+      return true;
+    }
+
+    if (!refresh) {
+      return false;
+    }
+
+    const existing = await this.getIntegrationByInternalId(org, refresh);
+    return existing?.providerIdentifier === integration;
+  }
+
   getIntegrationByInternalId(org: string, internalId: string) {
     return this._integrationRepository.getIntegrationByInternalId(
       org,
@@ -512,7 +532,7 @@ export class IntegrationService {
       await this._integrationRepository.getIntegrationsList(org)
     ).filter((f) => !f.disabled);
     if (
-      !!process.env.STRIPE_PUBLISHABLE_KEY &&
+      arePlansEnforced() &&
       integrations.length >= totalChannels
     ) {
       throw new Error('You have reached the maximum number of channels');
@@ -635,7 +655,7 @@ export class IntegrationService {
     org: string,
     id: string,
     allPages: any[],
-    canAddChannel: () => Promise<boolean>
+    canAddChannel: (provider: string) => Promise<boolean>
   ) {
     if (allPages.length > 100) {
       throw new HttpException('Too many pages selected', HttpStatus.BAD_REQUEST);
@@ -708,7 +728,10 @@ export class IntegrationService {
       }
       let copy: { id: string } | null = null;
       try {
-        if (!connected[i] && !(await canAddChannel())) {
+        if (
+          !connected[i] &&
+          !(await canAddChannel(getIntegration.providerIdentifier))
+        ) {
           failed.push({
             index: i,
             error: 'The channel limit of your plan was reached',
@@ -757,7 +780,9 @@ export class IntegrationService {
       !this._integrationManager
         .getAllowedSocialsIntegrations()
         .includes(integration) ||
-      this._integrationManager.isHiddenProvider(integration)
+      !(await this._integrationManager.isAvailableForNewConnections(
+        integration
+      ))
     ) {
       throw new HttpException('Integration not allowed', HttpStatus.BAD_REQUEST);
     }
@@ -853,6 +878,16 @@ export class IntegrationService {
   async startConnectLink(token: string) {
     const { org, integration, redirectUrl, allowMultiple } =
       await this.loadConnectLink(token);
+
+    // the provider may have been closed to new channels since the link was made
+    if (
+      !(await this._integrationManager.isAvailableForNewConnections(
+        integration
+      ))
+    ) {
+      throw new HttpException('Integration not allowed', HttpStatus.BAD_REQUEST);
+    }
+
     const provider = this._integrationManager.getSocialIntegration(integration);
 
     try {

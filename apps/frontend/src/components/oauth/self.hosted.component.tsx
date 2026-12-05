@@ -3,6 +3,7 @@
 import { FC, FormEvent, useCallback, useState } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { Input } from '@gitroom/react/form/input';
+import { useVariables } from '@gitroom/react/helpers/variable.context';
 
 export const OAuthSelfHosted: FC<{
   appName: string;
@@ -19,6 +20,7 @@ export const OAuthSelfHosted: FC<{
   onBack: () => void;
 }> = ({ appName, askEmail, params, onBack }) => {
   const fetch = useFetch();
+  const { brandName } = useVariables();
   const [instanceUrl, setInstanceUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [email, setEmail] = useState('');
@@ -79,13 +81,14 @@ export const OAuthSelfHosted: FC<{
       <div className="flex flex-col gap-[4px]">
         <div className="text-[16px] font-semibold">Use self-hosted</div>
         <div className="text-[14px] text-gray-400">
-          {appName} will work with your own Postiz instance. Postiz Cloud
+          {appName} will work with your own {brandName} instance.{' '}
+          {brandName} Cloud
           relays its requests, and your API key is stored encrypted.
         </div>
       </div>
 
       {/* plain text fields: a password field makes browsers autofill the
-          saved Postiz login (email + password) into this form */}
+          saved login (email + password) into this form */}
       <Input
         name="instance_url"
         label="Instance URL"

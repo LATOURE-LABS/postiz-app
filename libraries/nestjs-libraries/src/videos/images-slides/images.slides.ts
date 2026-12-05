@@ -72,7 +72,7 @@ class ImagesSlidesParams {
   available:
     !!process.env.ELEVENSLABS_API_KEY &&
     UploadFactory.processorEnabled() &&
-    !!process.env.OPENAI_API_KEY &&
+    !!process.env.ANTHROPIC_API_KEY &&
     !!process.env.FAL_KEY,
 })
 export class ImagesSlides extends VideoAbstract<ImagesSlidesParams> {

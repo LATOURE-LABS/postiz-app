@@ -1,6 +1,34 @@
-import React from 'react';
+'use client';
 
+import React from 'react';
+import { useVariables } from '@gitroom/react/helpers/variable.context';
+
+// A full wordmark image when one is set; else a brand mark followed by the
+// brand name in the current text color and app font; else the default logo.
+// Wrapped in inline-flex so a flex parent does not stretch the image
 export const LogoTextComponent = () => {
+  const { brandLogoTextUrl, brandLogoUrl, brandName } = useVariables();
+  if (brandLogoTextUrl) {
+    return (
+      <span className="inline-flex">
+        <img src={brandLogoTextUrl} alt={brandName} className="h-[33px] w-auto" />
+      </span>
+    );
+  }
+  if (brandLogoUrl) {
+    return (
+      <span className="inline-flex items-center gap-[8px]">
+        <img
+          src={brandLogoUrl}
+          alt=""
+          className="w-[36px] h-[36px] min-w-[36px] object-contain"
+        />
+        <span className="text-[26px] font-[600] leading-none tracking-[-0.01em]">
+          {brandName}
+        </span>
+      </span>
+    );
+  }
   return (
     <svg
       width="101"

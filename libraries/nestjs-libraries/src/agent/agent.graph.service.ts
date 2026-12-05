@@ -1,34 +1,18 @@
 import { Injectable } from '@nestjs/common';
-import {
-  BaseMessage,
-  HumanMessage,
-  ToolMessage,
-} from '@langchain/core/messages';
+import { BaseMessage, HumanMessage } from '@langchain/core/messages';
 import { END, START, StateGraph } from '@langchain/langgraph';
-import { ChatOpenAI } from '@langchain/openai';
-import { TavilySearch } from '@langchain/tavily';
-import { ToolNode } from '@langchain/langgraph/prebuilt';
-import { ChatPromptTemplate } from '@langchain/core/prompts';
 import dayjs from 'dayjs';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
-import { z } from 'zod';
+import * as z from 'zod/v4';
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 import { GeneratorDto } from '@gitroom/nestjs-libraries/dtos/generator/generator.dto';
 import { generationError } from '@gitroom/nestjs-libraries/openai/generation.error';
 import { OpenaiService } from '@gitroom/nestjs-libraries/openai/openai.service';
+import { AiClientService } from '@gitroom/nestjs-libraries/ai/ai.client.service';
 
-const tools = !process.env.TAVILY_API_KEY
-  ? []
-  : [new TavilySearch({ maxResults: 3 })];
-const toolNode = new ToolNode(tools);
-
-const model = new ChatOpenAI({
-  apiKey: process.env.OPENAI_API_KEY || 'sk-proj-',
-  model: 'gpt-6.2-sol',
-  // gpt-6 models only call tools (the research step) through the Responses API
-  useResponsesApi: true,
-});
+// web searches Claude may run for the research step
+const RESEARCH_SEARCHES = 3;
 
 interface WorkflowChannelsState {
   messages: BaseMessage[];
@@ -76,7 +60,6 @@ const contentZod = (
     website: z
       .string()
       .nullable()
-      .optional()
       .describe(
         "Website for the new post if exists, If one of the post present a brand, website link must be to the root domain of the brand or don't include it, website url should contain the brand name"
       ),
@@ -95,7 +78,7 @@ const contentZod = (
     content:
       format === 'one_short' || format === 'one_long'
         ? content
-        : z.array(content).min(2).describe(`Content for the new post`),
+        : z.array(content).describe(`Content for the new post, 2 items or more`),
   });
 };
 
@@ -105,7 +88,8 @@ export class AgentGraphService {
   constructor(
     private _postsService: PostsService,
     private _mediaService: MediaService,
-    private _openaiService: OpenaiService
+    private _openaiService: OpenaiService,
+    private _aiClientService: AiClientService
   ) {}
   static state = () =>
     new StateGraph<WorkflowChannelsState>({
@@ -130,47 +114,42 @@ export class AgentGraphService {
       },
     });
 
+  // The research: Claude searches the web about the request and writes what
+  // it found together with the request
   async startCall(state: WorkflowChannelsState) {
-    const runTools = model.bindTools(tools);
-    const response = await ChatPromptTemplate.fromTemplate(
-      `
-    Today is ${dayjs().format()}, You are an assistant that gets a social media post or requests for a social media post.
-    You research should be on the most possible recent data.
-    You concat the text of the request together with an internet research based on the text.
-    {text}
-    `
-    )
-      .pipe(runTools)
-      .invoke({
-        text: state.messages[state.messages.length - 1].content,
-      });
+    const research = await this._aiClientService.text(
+      `Today is ${dayjs().format()}, You are an assistant that gets a social media post or requests for a social media post.
+You research should be on the most possible recent data.
+You concat the text of the request together with an internet research based on the text.`,
+      String(state.messages[state.messages.length - 1].content),
+      { webSearches: RESEARCH_SEARCHES }
+    );
 
-    return { messages: [response] };
+    return { fresearch: research };
   }
 
-  async saveResearch(state: WorkflowChannelsState) {
-    const content = state.messages.filter((f) => f instanceof ToolMessage);
-    return { fresearch: content };
+  // kept for the step names the generator streams to the browser
+  async research() {
+    return {};
+  }
+
+  async saveResearch() {
+    return {};
   }
 
   async findCategories(state: WorkflowChannelsState) {
     const allCategories = await this._postsService.findAllExistingCategories();
-    const structuredOutput = model.withStructuredOutput(category);
-    const { category: outputCategory } = await ChatPromptTemplate.fromTemplate(
-      `
-        You are an assistant that gets a text that will be later summarized into a social media post
-        and classify it to one of the following categories: {categories}
-        text: {text}
-      `
-    )
-      .pipe(structuredOutput)
-      .invoke({
-        categories: allCategories.map((p) => p.category).join(', '),
-        text: state.fresearch,
-      });
+    const output = await this._aiClientService.structured(
+      category,
+      `You are an assistant that gets a text that will be later summarized into a social media post
+and classify it to one of the following categories: ${allCategories
+        .map((p) => p.category)
+        .join(', ')}`,
+      `text: ${state.fresearch}`
+    );
 
     return {
-      category: outputCategory,
+      category: output?.category,
     };
   }
 
@@ -182,22 +161,17 @@ export class AgentGraphService {
       return { topic: null };
     }
 
-    const structuredOutput = model.withStructuredOutput(topic);
-    const { topic: outputTopic } = await ChatPromptTemplate.fromTemplate(
-      `
-        You are an assistant that gets a text that will be later summarized into a social media post
-        and classify it to one of the following topics: {topics}
-        text: {text}
-      `
-    )
-      .pipe(structuredOutput)
-      .invoke({
-        topics: allTopics.map((p) => p.topic).join(', '),
-        text: state.fresearch,
-      });
+    const output = await this._aiClientService.structured(
+      topic,
+      `You are an assistant that gets a text that will be later summarized into a social media post
+and classify it to one of the following topics: ${allTopics
+        .map((p) => p.topic)
+        .join(', ')}`,
+      `text: ${state.fresearch}`
+    );
 
     return {
-      topic: outputTopic,
+      topic: output?.topic,
     };
   }
 
@@ -210,8 +184,9 @@ export class AgentGraphService {
   }
 
   async generateHook(state: WorkflowChannelsState) {
-    const structuredOutput = model.withStructuredOutput(hook);
-    const { hook: outputHook } = await ChatPromptTemplate.fromTemplate(
+    const output = await this._aiClientService.structured(
+      hook,
+      'You write the hooks of social media posts.',
       `
         You are an assistant that gets content for a social media post, and generate only the hook.
         The hook is the 1-2 sentences of the post that will be used to grab the attention of the reader.
@@ -226,36 +201,33 @@ export class AgentGraphService {
         - Don't take the hook from "request of the user"
 
         <!-- BEGIN request of the user -->
-        {request}
+        ${state.messages[0].content}
         <!-- END request of the user -->
-        
+
         <!-- BEGIN existing hooks -->
-        {hooks}
+        ${state.popularPosts!.map((p) => p.hook).join('\n')}
         <!-- END existing hooks -->
-        
+
         <!-- BEGIN current content -->
-        {text}
+        ${state.fresearch}
         <!-- END current content -->
-       
+
       `
-    )
-      .pipe(structuredOutput)
-      .invoke({
-        request: state.messages[0].content,
-        hooks: state.popularPosts!.map((p) => p.hook).join('\n'),
-        text: state.fresearch,
-      });
+    );
+
+    if (!output) {
+      throw generationError(new Error('The AI declined to write this hook'));
+    }
 
     return {
-      hook: outputHook,
+      hook: output.hook,
     };
   }
 
   async generateContent(state: WorkflowChannelsState) {
-    const structuredOutput = model.withStructuredOutput(
-      contentZod(!!state.isPicture, state.format)
-    );
-    const { content: outputContent } = await ChatPromptTemplate.fromTemplate(
+    const output = await this._aiClientService.structured(
+      contentZod(!!state.isPicture, state.format),
+      'You write the content of social media posts.',
       `
         You are an assistant that gets existing hook of a social media, content and generate only the content.
         - Don't add any hashtags
@@ -281,24 +253,23 @@ export class AgentGraphService {
         - Add "\n" after every "."
         
         Hook:
-        {hook}
-        
+        ${state.hook}
+
         User request:
-        {request}
-        
+        ${state.messages[0].content}
+
         current content information:
-        {information}
-      `
-    )
-      .pipe(structuredOutput)
-      .invoke({
-        hook: state.hook,
-        request: state.messages[0].content,
-        information: state.fresearch,
-      });
+        ${state.fresearch}
+      `,
+      { effort: 'medium' }
+    );
+
+    if (!output) {
+      throw generationError(new Error('The AI declined to write this post'));
+    }
 
     return {
-      content: outputContent,
+      content: output.content,
     };
   }
 
@@ -380,7 +351,7 @@ export class AgentGraphService {
     const state = AgentGraphService.state();
     const workflow = state
       .addNode('agent', this.startCall.bind(this))
-      .addNode('research', toolNode)
+      .addNode('research', this.research.bind(this))
       .addNode('save-research', this.saveResearch.bind(this))
       .addNode('find-category', this.findCategories.bind(this))
       .addNode('find-topic', this.findTopic.bind(this))

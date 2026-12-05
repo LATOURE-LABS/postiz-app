@@ -172,8 +172,10 @@ export const CustomVariables: FC<{
   identifier: string;
   gotoUrl(url: string): void;
   onboarding?: boolean;
+  // internal id of the channel when its credentials are updated (reconnect)
+  refresh?: string;
 }> = (props) => {
-  const { close, gotoUrl, identifier, variables, onboarding } = props;
+  const { close, gotoUrl, identifier, variables, onboarding, refresh } = props;
   const fetch = useFetch();
   const modals = useModals();
   const schema = useMemo(() => {
@@ -210,10 +212,12 @@ export const CustomVariables: FC<{
   });
   const submit = useCallback(
     async (data: FieldValues) => {
+      const query = new URLSearchParams({
+        ...(onboarding ? { onboarding: 'true' } : {}),
+        ...(refresh ? { refresh } : {}),
+      }).toString();
       const response = await fetch(
-        `/integrations/social/${identifier}${
-          onboarding ? '?onboarding=true' : ''
-        }`
+        `/integrations/social/${identifier}${query ? `?${query}` : ''}`
       );
       if (response.status === 402) {
         return;
@@ -226,7 +230,7 @@ export const CustomVariables: FC<{
         ).toString('base64')}${onboarding ? '&onboarding=true' : ''}`
       );
     },
-    [variables, onboarding]
+    [variables, onboarding, refresh]
   );
 
   const t = useT();
@@ -283,7 +287,7 @@ const ExtensionNotFound: FC = () => {
       <p className="text-[14px] text-textColor/80">
         {t(
           'extension_not_available',
-          'The Postiz browser extension is not installed or disabled. You need to install and enable it before connecting this channel.'
+          'The browser extension is not installed or disabled. You need to install and enable it before connecting this channel.'
         )}
       </p>
       <div className="flex gap-[10px]">
@@ -353,7 +357,7 @@ export const useExtensionConnect = () => {
         toaster.show(
           t(
             'extension_not_installed',
-            'Postiz browser extension is not installed or not reachable.'
+            'The browser extension is not installed or not reachable.'
           ),
           'warning'
         );
@@ -421,6 +425,7 @@ const ChromeExtensionWarning: FC<{
 }> = ({ onConfirm, onCancel }) => {
   const modals = useModals();
   const t = useT();
+  const { brandName } = useVariables();
   return (
     <div className="flex flex-col gap-[16px] pt-[8px]">
       <p className="text-[14px] text-textColor/80">
@@ -452,7 +457,7 @@ const ChromeExtensionWarning: FC<{
           We will store your cookies securely to facilitate the connection.
         </li>
         <li>
-          Postiz does not take responsibility for any issues arising or account
+          {brandName} does not take responsibility for any issues arising or account
           termination due to the use of this method.
         </li>
       </ul>

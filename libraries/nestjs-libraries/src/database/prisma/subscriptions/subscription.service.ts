@@ -7,6 +7,11 @@ import { Organization } from '@prisma/client';
 import dayjs from 'dayjs';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import {
+  isInTrial,
+  TRIAL_TIER,
+  trialStartedAt,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
+import {
   AuthorizationActions,
   Sections,
   SubscriptionException,
@@ -23,6 +28,32 @@ export class SubscriptionService {
   getSubscriptionByOrganizationId(organizationId: string) {
     return this._subscriptionRepository.getSubscriptionByOrganizationId(
       organizationId
+    );
+  }
+
+  async isInTrial(organizationId: string) {
+    return isInTrial(await this._organizationService.getOrgById(organizationId));
+  }
+
+  // An organization still on its trial, with no plan yet. isTrailing is
+  // Stripe's trial: without Stripe it is never cleared, so the TRIAL_DAYS
+  // trial is read instead
+  async isTrialing(organization: Organization) {
+    if (process.env.STRIPE_PUBLISHABLE_KEY) {
+      return organization.isTrailing;
+    }
+
+    return (
+      isInTrial(organization) &&
+      !(await this._subscriptionRepository.getSubscription(organization.id))
+    );
+  }
+
+  // What lets an organization publish: a subscription, or a trial not over yet
+  async hasActiveAccess(organizationId: string) {
+    return (
+      !!(await this._subscriptionRepository.getSubscription(organizationId)) ||
+      (await this.isInTrial(organizationId))
     );
   }
 
@@ -317,7 +348,7 @@ export class SubscriptionService {
         return {};
       }
     }
-    return this._subscriptionRepository.createOrUpdateSubscription(
+    const saved = await this._subscriptionRepository.createOrUpdateSubscription(
       provider,
       isTrailing,
       identifier,
@@ -329,6 +360,47 @@ export class SubscriptionService {
       code,
       org ? { id: org } : undefined
     );
+    await this.disableOverNetworkLimit(billing, org, customerId);
+    return saved;
+  }
+
+  // A plan of N brands takes N accounts of each network (pricing.ts): after a
+  // plan change, the channels over that are disabled, the most recently
+  // connected first. Never throws, it runs inside payment webhooks.
+  private async disableOverNetworkLimit(
+    billing: string,
+    organizationId?: string,
+    customerId?: string
+  ) {
+    try {
+      const brands = pricing[billing]?.brands;
+      const orgId =
+        organizationId ||
+        (customerId
+          ? (
+              await this._subscriptionRepository.getOrganizationByCustomerId(
+                customerId
+              )
+            )?.id
+          : undefined);
+      if (!orgId || brands === undefined) {
+        return;
+      }
+
+      const active = (await this._integrationService.getIntegrationsList(orgId))
+        .filter((f) => !f.disabled && !f.refreshNeeded)
+        .sort((a, b) => dayjs(a.createdAt).diff(dayjs(b.createdAt)));
+      const perNetwork = new Map<string, number>();
+      for (const channel of active) {
+        const count = (perNetwork.get(channel.providerIdentifier) || 0) + 1;
+        perNetwork.set(channel.providerIdentifier, count);
+        if (count > brands) {
+          await this._integrationService.disableChannel(orgId, channel.id);
+        }
+      }
+    } catch (err) {
+      console.error('Error applying the network limit of the plan:', err);
+    }
   }
 
   async createOrUpdateSubscriptionByOrg(
@@ -362,7 +434,7 @@ export class SubscriptionService {
       return {};
     }
 
-    return this._subscriptionRepository.createOrUpdateSubscription(
+    const saved = await this._subscriptionRepository.createOrUpdateSubscription(
       provider,
       isTrailing,
       identifier,
@@ -374,6 +446,8 @@ export class SubscriptionService {
       undefined,
       { id: organizationId }
     );
+    await this.disableOverNetworkLimit(billing, organizationId);
+    return saved;
   }
 
   getSubscriptionByIdentifier(identifier: string) {
@@ -555,21 +629,27 @@ export class SubscriptionService {
 
   private async creditsLimit(organization: Organization, checkType: string) {
     // @ts-ignore
-    const type = organization?.subscription?.subscriptionTier || 'FREE';
+    const subscriptionTier = organization?.subscription?.subscriptionTier;
+    // without a plan, the trial counts as its tier until it ends
+    const trial = !subscriptionTier && isInTrial(organization);
+    const type = subscriptionTier || (trial ? TRIAL_TIER : 'FREE');
 
     if (type === 'FREE') {
       return null;
     }
 
     // an organization resolved by its API key comes without the subscription dates
-    const createdAt =
-      // @ts-ignore
-      organization.subscription.createdAt ||
-      (await this._subscriptionRepository.getSubscription(organization.id))
-        ?.createdAt;
+    const createdAt = trial
+      ? undefined
+      : // @ts-ignore
+        organization.subscription.createdAt ||
+        (await this._subscriptionRepository.getSubscription(organization.id))
+          ?.createdAt;
 
     return {
-      from: this.currentPeriodStart(createdAt),
+      from: trial
+        ? dayjs(trialStartedAt(organization))
+        : this.currentPeriodStart(createdAt),
       max:
         checkType === 'ai_images'
           ? pricing[type].image_generation_count

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { FC, useCallback, useMemo, useState } from 'react';
+import { AiCreditsBadge } from '@gitroom/frontend/components/launches/ai.credits';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useRouter } from 'next/navigation';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
@@ -293,7 +294,8 @@ const FirstStep: FC = (props) => {
             </div>
           </div>
         </div>
-        <div className="mt-[20px] flex justify-end">
+        <div className="mt-[20px] flex justify-end items-center gap-[12px]">
+          <AiCreditsBadge />
           <Button
             type="submit"
             disabled={research.length < 10}

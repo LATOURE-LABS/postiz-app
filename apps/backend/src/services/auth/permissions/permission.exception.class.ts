@@ -13,6 +13,8 @@ export enum Sections {
   ADMIN = 'admin',
   WEBHOOKS = 'webhooks',
   AUTOMATIONS = 'automations',
+  BRANDS = 'brands',
+  AI_CREDITS = 'ai_credits',
 }
 
 export enum AuthorizationActions {

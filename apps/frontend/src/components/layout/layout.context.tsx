@@ -6,6 +6,7 @@ import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
 import { useReturnUrl } from '@gitroom/frontend/app/(app)/auth/return.url.component';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
+import i18next from 'i18next';
 export default function LayoutContext(params: { children: ReactNode }) {
   if (params?.children) {
     // eslint-disable-next-line react/no-children-prop
@@ -112,20 +113,38 @@ function LayoutContextInner(params: { children: ReactNode }) {
       }
 
       if (response.status === 402) {
-        const { message, canManageBillingUi } = await response
+        const {
+          message: rawMessage,
+          canManageBillingUi,
+          section,
+        } = await response
           .clone()
           .json()
           .catch(() => ({}));
+        // the backend message is in English, the plan limit it names (section) is translated
+        const message = section
+          ? i18next.t(`plan_limit_${section}`, rawMessage)
+          : rawMessage;
+        const title = i18next.t('payment_required', 'Payment Required');
         if (canManageBillingUi === false) {
           await decision.open({
-            title: 'Payment Required',
+            title,
             onlyApprove: true,
             approveLabel: 'OK',
-            description: `${message} Please ask an admin of your organization.`,
+            description: `${message} ${i18next.t(
+              'ask_an_admin_of_your_organization',
+              'Please ask an admin of your organization.'
+            )}`,
           });
           return true;
         }
-        if (await deleteDialog(message, 'Move to billing', 'Payment Required')) {
+        if (
+          await deleteDialog(
+            message,
+            i18next.t('see_the_plans', 'See the plans'),
+            title
+          )
+        ) {
           window.open('/billing', '_blank');
           return false;
         }

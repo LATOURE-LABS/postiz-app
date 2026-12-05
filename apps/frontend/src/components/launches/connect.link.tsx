@@ -7,6 +7,7 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
 import { LogoTextComponent } from '@gitroom/frontend/components/ui/logo-text.component';
+import { useVariables } from '@gitroom/react/helpers/variable.context';
 
 interface ConnectLinkDetails {
   identifier: string;
@@ -65,6 +66,7 @@ const Row: FC<{ icon: ReactNode; children: ReactNode }> = ({
 export const ConnectLink: FC<{ token: string }> = ({ token }) => {
   const t = useT();
   const fetch = useFetch();
+  const { brandLogoUrl, brandName } = useVariables();
   const { data, error, isLoading, mutate } = useConnectLink(token);
   const [submitting, setSubmitting] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -153,8 +155,8 @@ export const ConnectLink: FC<{ token: string }> = ({ token }) => {
             <div className="absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.22)_1px,transparent_1px)] bg-[length:7px_7px]" />
             <div className="relative w-[72px] h-[72px] rounded-[18px] bg-[#0B0A0A] border-[2px] border-white/20 shadow-[0_8px_24px_rgba(0,0,0,0.45)] flex items-center justify-center">
               <img
-                src="/postiz.svg"
-                alt="Postiz"
+                src={brandLogoUrl || '/postiz.svg'}
+                alt={brandName}
                 className="w-[40px] h-[44px]"
               />
             </div>
@@ -187,7 +189,7 @@ export const ConnectLink: FC<{ token: string }> = ({ token }) => {
             <h1 className="text-[24px] leading-[32px] font-semibold text-center">
               {t(
                 'connect_link_title',
-                'Postiz wants to connect to your {{platform}}',
+                '{{brand}} wants to connect to your {{platform}}',
                 values
               )}
             </h1>
@@ -208,7 +210,7 @@ export const ConnectLink: FC<{ token: string }> = ({ token }) => {
               >
                 {t(
                   'connect_link_automate',
-                  'Postiz will automate your {{platform}} account: it can schedule and publish posts on your behalf',
+                  '{{brand}} will automate your {{platform}} account: it can schedule and publish posts on your behalf',
                   values
                 )}
               </Row>
@@ -223,7 +225,7 @@ export const ConnectLink: FC<{ token: string }> = ({ token }) => {
               >
                 {t(
                   'connect_link_system',
-                  'Everything goes through the Postiz system: your account is added to a Postiz workspace and managed from there'
+                  'Everything goes through the {{brand}} system: your account is added to a {{brand}} workspace and managed from there'
                 )}
               </Row>
               {!!data.redirectTo && (
@@ -238,7 +240,7 @@ export const ConnectLink: FC<{ token: string }> = ({ token }) => {
                 >
                   {t(
                     'connect_link_redirect',
-                    'When you are done you will be sent to {{site}}, a website outside of Postiz',
+                    'When you are done you will be sent to {{site}}, a website outside of {{brand}}',
                     values
                   )}
                 </Row>

@@ -39,6 +39,7 @@ import { SkoolProvider } from '@gitroom/nestjs-libraries/integrations/social/sko
 import { WhopProvider } from '@gitroom/nestjs-libraries/integrations/social/whop.provider';
 import { MeweProvider } from '@gitroom/nestjs-libraries/integrations/social/mewe.provider';
 import { TumblrProvider } from '@gitroom/nestjs-libraries/integrations/social/tumblr.provider';
+import { ProviderAvailabilityRepository } from '@gitroom/nestjs-libraries/database/prisma/provider-availability/provider-availability.repository';
 
 export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new XProvider(),
@@ -81,6 +82,10 @@ export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
 
 @Injectable()
 export class IntegrationManager {
+  constructor(
+    private _providerAvailabilityRepository: ProviderAvailabilityRepository
+  ) {}
+
   // Both are env-driven so cloud and self-hosted instances can differ:
   // HIDDEN_PROVIDERS ("tiktok,x") hides providers from the add-channel screen,
   // MIGRATE_PROVIDERS ("tiktok:tiktok-business") routes a reconnect of the old
@@ -91,6 +96,24 @@ export class IntegrationManager {
       .split(',')
       .map((p) => p.trim())
       .includes(identifier);
+  }
+
+  // A new channel can only be connected to a provider a super admin enabled in
+  // /admin/networks. Channels already connected keep publishing and can still
+  // reconnect, so this only guards new connections.
+  async isAvailableForNewConnections(identifier: string) {
+    return (
+      !this.isHiddenProvider(identifier) &&
+      (await this.enabledProviders()).has(identifier)
+    );
+  }
+
+  private async enabledProviders() {
+    return new Set(
+      (await this._providerAvailabilityRepository.listEnabled()).map(
+        (p) => p.identifier
+      )
+    );
   }
 
   // Note: a target provider that implements `reConnect` is not supported - the
@@ -127,10 +150,14 @@ export class IntegrationManager {
   }
 
   async getAllIntegrations() {
+    const enabled = await this.enabledProviders();
     return {
       social: await Promise.all(
         socialIntegrationList
-          .filter((p) => !this.isHiddenProvider(p.identifier))
+          .filter(
+            (p) =>
+              !this.isHiddenProvider(p.identifier) && enabled.has(p.identifier)
+          )
           .map(async (p) => ({
             name: p.name,
             identifier: p.identifier,

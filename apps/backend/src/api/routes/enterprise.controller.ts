@@ -90,7 +90,12 @@ export class EnterpriseController {
       if (
         !this._integrationManager
           .getAllowedSocialsIntegrations()
-          .includes(load.provider)
+          .includes(load.provider) ||
+        !(await this._integrationService.canStartConnection(
+          org.id,
+          load.provider,
+          load.refreshId
+        ))
       ) {
         throw new Error('Integration not allowed');
       }

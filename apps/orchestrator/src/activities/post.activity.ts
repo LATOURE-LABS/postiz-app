@@ -34,6 +34,7 @@ import {
   PublishedWithError,
   RefreshToken,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import { isTrialEnabled } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
 
 // Drops fields the workflow and downstream activities never read — biggest wins are `error` (grows per retry) and `childrenPost` (Prisma side-loads it on every recursive row).
 function slimPost(post: any) {
@@ -161,13 +162,12 @@ export class PostActivity {
 
   @ActivityMethod()
   async getPost(orgId: string, postId: string) {
-    if (process.env.STRIPE_SECRET_KEY) {
-      const subscription = await this._subscriptionService.getSubscription(
-        orgId
-      );
-      if (!subscription) {
-        return false;
-      }
+    // a trial counts as a subscription until it ends
+    if (
+      (process.env.STRIPE_SECRET_KEY || isTrialEnabled()) &&
+      !(await this._subscriptionService.hasActiveAccess(orgId))
+    ) {
+      return false;
     }
     const post = await this._postService.getPostById(postId, orgId);
     if (post.deletedAt) {
@@ -179,13 +179,11 @@ export class PostActivity {
 
   @ActivityMethod()
   async getPostsList(orgId: string, postId: string) {
-    if (process.env.STRIPE_SECRET_KEY) {
-      const subscription = await this._subscriptionService.getSubscription(
-        orgId
-      );
-      if (!subscription) {
-        return [];
-      }
+    if (
+      (process.env.STRIPE_SECRET_KEY || isTrialEnabled()) &&
+      !(await this._subscriptionService.hasActiveAccess(orgId))
+    ) {
+      return [];
     }
 
     const getPosts = await this._postService.getPostsRecursively(
@@ -430,14 +428,13 @@ export class PostActivity {
     // the ones on their own HTTP client (x, youtube, bluesky) are still
     // narrowed down to the step they hung on.
     setHeartbeatDetails('subscription lookup');
-    if (process.env.STRIPE_SECRET_KEY) {
-      const subscription = await this._subscriptionService.getSubscription(
+    if (
+      (process.env.STRIPE_SECRET_KEY || isTrialEnabled()) &&
+      !(await this._subscriptionService.hasActiveAccess(
         integration.organizationId
-      );
-
-      if (!subscription) {
-        throw new Error('No active subscription found for this organization.');
-      }
+      ))
+    ) {
+      throw new Error('No active subscription found for this organization.');
     }
 
     const getIntegration = this._integrationManager.getSocialIntegration(

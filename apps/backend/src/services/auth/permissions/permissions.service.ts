@@ -6,7 +6,12 @@ import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/po
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import dayjs from 'dayjs';
 import { WebhooksService } from '@gitroom/nestjs-libraries/database/prisma/webhooks/webhooks.service';
+import { AiUsageService } from '@gitroom/nestjs-libraries/database/prisma/ai-usage/ai-usage.service';
 import { AuthorizationActions, Sections } from './permission.exception.class';
+import {
+  arePlansEnforced,
+  currentTier,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
 
 export type AppAbility = Ability<[AuthorizationActions, Sections]>;
 
@@ -16,47 +21,109 @@ export class PermissionsService {
     private _subscriptionService: SubscriptionService,
     private _postsService: PostsService,
     private _integrationService: IntegrationService,
-    private _webhooksService: WebhooksService
+    private _webhooksService: WebhooksService,
+    private _aiUsageService: AiUsageService
   ) {}
   async getPackageOptions(orgId: string) {
     const subscription =
       await this._subscriptionService.getSubscriptionByOrganizationId(orgId);
 
-    const tier =
-      subscription?.subscriptionTier ||
-      (!process.env.STRIPE_PUBLISHABLE_KEY ? 'PRO' : 'FREE');
+    const tier = currentTier(
+      subscription?.subscriptionTier,
+      !subscription && (await this._subscriptionService.isInTrial(orgId)),
+      'PRO'
+    );
 
+    // a subscription carries its own channel count, a trial has none
     const { channel, ...all } = pricing[tier];
     return {
       subscription,
       options: {
         ...all,
-        ...{ channel: tier === 'FREE' ? channel : -10 },
+        ...{ channel: tier === 'FREE' || !subscription ? channel : -10 },
       },
     };
   }
 
-  // how many more channels the plan takes, counted like the CHANNEL check
-  // below; undefined when there is no limit
-  async channelsLeft(orgId: string) {
-    if (!process.env.STRIPE_PUBLISHABLE_KEY) {
-      return undefined;
+  // The active channels of one network: a plan of N brands takes N of each
+  private sameNetwork(
+    channels: { disabled: boolean; refreshNeeded: boolean; providerIdentifier: string }[],
+    provider: string
+  ) {
+    return channels.filter(
+      (f) => !f.disabled && !f.refreshNeeded && f.providerIdentifier === provider
+    ).length;
+  }
+
+  // Whether the channel `channelId` (or a new one when omitted) can go into
+  // the brand `customer` (name or id): a brand already in use always can, a
+  // new one only while the plan has brands left. A brand counts once an
+  // active channel is in it (brands cannot be deleted, an emptied one must
+  // not hold a slot), the moving channel's current brand left aside.
+  async canUseBrand(orgId: string, customer: string, channelId?: string) {
+    if (!customer || !arePlansEnforced()) {
+      return true;
     }
-    const { subscription, options } = await this.getPackageOptions(orgId);
-    const used = (
-      await this._integrationService.getIntegrationsList(orgId)
-    ).filter((f) => !f.refreshNeeded).length;
+    const { options } = await this.getPackageOptions(orgId);
+    if (options.brands === undefined) {
+      return true;
+    }
+    const inUse = new Set(
+      (await this._integrationService.getIntegrationsList(orgId))
+        .filter((f) => !f.disabled && f.customerId && f.id !== channelId)
+        .map((f) => f.customerId as string)
+    );
+    const target = (await this._integrationService.customers(orgId)).find(
+      (c) => c.name === customer || c.id === customer
+    );
+    return (!!target && inUse.has(target.id)) || inUse.size < options.brands;
+  }
+
+  // Re-enabling a disabled channel takes a slot like connecting a new one
+  async canEnableChannel(
+    orgId: string,
+    channel: { id: string; providerIdentifier: string; customerId: string | null }
+  ) {
+    const ability = await this.check(
+      orgId,
+      new Date(),
+      'USER',
+      [[AuthorizationActions.Create, Sections.CHANNEL]],
+      undefined,
+      channel.providerIdentifier
+    );
     return (
-      Math.max(options.channel || 0, subscription?.totalChannels || 0) - used
+      ability.can(AuthorizationActions.Create, Sections.CHANNEL) &&
+      (!channel.customerId ||
+        (await this.canUseBrand(orgId, channel.customerId, channel.id)))
     );
   }
 
+  // how many more channels the plan takes, counted like the CHANNEL check
+  // below (of `provider` when given); undefined when there is no limit
+  async channelsLeft(orgId: string, provider?: string) {
+    if (!arePlansEnforced()) {
+      return undefined;
+    }
+    const { subscription, options } = await this.getPackageOptions(orgId);
+    const channels = await this._integrationService.getIntegrationsList(orgId);
+    const used = channels.filter((f) => !f.refreshNeeded).length;
+    const left =
+      Math.max(options.channel || 0, subscription?.totalChannels || 0) - used;
+    return provider && options.brands !== undefined
+      ? Math.min(left, options.brands - this.sameNetwork(channels, provider))
+      : left;
+  }
+
+  // `provider` is the network of a channel about to be connected: a plan of N
+  // brands takes at most N accounts of each network
   async check(
     orgId: string,
     created_at: Date,
     permission: 'USER' | 'ADMIN' | 'SUPERADMIN',
     requestedPermission: Array<[AuthorizationActions, Sections]>,
-    refreshChannelId?: string
+    refreshChannelId?: string,
+    provider?: string
   ) {
     const { can, build } = new AbilityBuilder<
       Ability<[AuthorizationActions, Sections]>
@@ -64,7 +131,7 @@ export class PermissionsService {
 
     if (
       requestedPermission.length === 0 ||
-      !process.env.STRIPE_PUBLISHABLE_KEY
+      !arePlansEnforced()
     ) {
       for (const [action, section] of requestedPermission) {
         can(action, section);
@@ -95,13 +162,17 @@ export class PermissionsService {
           }
         }
 
-        const totalChannels = (
-          await this._integrationService.getIntegrationsList(orgId)
-        ).filter((f) => !f.refreshNeeded).length;
+        const channels = await this._integrationService.getIntegrationsList(
+          orgId
+        );
+        const totalChannels = channels.filter((f) => !f.refreshNeeded).length;
 
         if (
-          (options.channel && options.channel > totalChannels) ||
-          (subscription?.totalChannels || 0) > totalChannels
+          ((options.channel && options.channel > totalChannels) ||
+            (subscription?.totalChannels || 0) > totalChannels) &&
+          (options.brands === undefined ||
+            !provider ||
+            this.sameNetwork(channels, provider) < options.brands)
         ) {
           can(action, section);
           continue;
@@ -160,6 +231,16 @@ export class PermissionsService {
       if (
         section === Sections.FEATURED_BY_GITROOM &&
         options.featured_by_gitroom
+      ) {
+        can(action, section);
+        continue;
+      }
+
+      // AI credits left this period (AiUsageService), on top of the plan's AI
+      if (
+        section === Sections.AI_CREDITS &&
+        options.ai &&
+        (await this._aiUsageService.hasCredits(orgId))
       ) {
         can(action, section);
         continue;

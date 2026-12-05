@@ -1,17 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { BaseMessage, HumanMessage } from '@langchain/core/messages';
 import { END, START, StateGraph } from '@langchain/langgraph';
-import { ChatOpenAI } from '@langchain/openai';
-import { ChatPromptTemplate } from '@langchain/core/prompts';
 import { agentCategories } from '@gitroom/nestjs-libraries/agent/agent.categories';
-import { z } from 'zod';
+import * as z from 'zod/v4';
 import { agentTopics } from '@gitroom/nestjs-libraries/agent/agent.topics';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
-
-const model = new ChatOpenAI({
-  apiKey: process.env.OPENAI_API_KEY || 'sk-proj-',
-  model: 'gpt-6.2-sol',
-});
+import { AiClientService } from '@gitroom/nestjs-libraries/ai/ai.client.service';
 
 interface WorkflowChannelsState {
   messages: BaseMessage[];
@@ -35,7 +29,10 @@ const hook = z.object({
 
 @Injectable()
 export class AgentGraphInsertService {
-  constructor(private _postsService: PostsService) {}
+  constructor(
+    private _postsService: PostsService,
+    private _aiClientService: AiClientService
+  ) {}
   static state = () =>
     new StateGraph<WorkflowChannelsState>({
       channels: {
@@ -52,54 +49,34 @@ export class AgentGraphInsertService {
     });
 
   async findCategory(state: WorkflowChannelsState) {
-    const { messages } = state;
-    const structuredOutput = model.withStructuredOutput(category);
-    return ChatPromptTemplate.fromTemplate(
-      `
-You are an assistant that get a social media post and categorize it into to one from the following categories:
-{categories}
-Here is the post:
-{post}
-    `
-    )
-      .pipe(structuredOutput)
-      .invoke({
-        post: messages[0].content,
-        categories: agentCategories.join(', '),
-      });
+    const output = await this._aiClientService.structured(
+      category,
+      `You are an assistant that get a social media post and categorize it into to one from the following categories:
+${agentCategories.join(', ')}`,
+      `Here is the post:
+${state.messages[0].content}`
+    );
+    return { category: output?.category };
   }
 
-  findTopic(state: WorkflowChannelsState) {
-    const { messages } = state;
-    const structuredOutput = model.withStructuredOutput(topic);
-    return ChatPromptTemplate.fromTemplate(
-      `
-You are an assistant that get a social media post and categorize it into one of the following topics:
-{topics}
-Here is the post:
-{post}
-    `
-    )
-      .pipe(structuredOutput)
-      .invoke({
-        post: messages[0].content,
-        topics: agentTopics.join(', '),
-      });
+  async findTopic(state: WorkflowChannelsState) {
+    const output = await this._aiClientService.structured(
+      topic,
+      `You are an assistant that get a social media post and categorize it into one of the following topics:
+${agentTopics.join(', ')}`,
+      `Here is the post:
+${state.messages[0].content}`
+    );
+    return { topic: output?.topic };
   }
 
-  findHook(state: WorkflowChannelsState) {
-    const { messages } = state;
-    const structuredOutput = model.withStructuredOutput(hook);
-    return ChatPromptTemplate.fromTemplate(
-      `
-You are an assistant that get a social media post and extract the hook, the hook is usually the first or second of both sentence of the post, but can be in a different place, make sure you don't change the wording of the post use the exact text:
-{post}
-    `
-    )
-      .pipe(structuredOutput)
-      .invoke({
-        post: messages[0].content,
-      });
+  async findHook(state: WorkflowChannelsState) {
+    const output = await this._aiClientService.structured(
+      hook,
+      `You are an assistant that get a social media post and extract the hook, the hook is usually the first or second of both sentence of the post, but can be in a different place, make sure you don't change the wording of the post use the exact text`,
+      String(state.messages[0].content)
+    );
+    return { hook: output?.hook };
   }
 
   async savePost(state: WorkflowChannelsState) {
@@ -116,9 +93,9 @@ You are an assistant that get a social media post and extract the hook, the hook
   newPost(post: string) {
     const state = AgentGraphInsertService.state();
     const workflow = state
-      .addNode('find-category', this.findCategory)
-      .addNode('find-topic', this.findTopic)
-      .addNode('find-hook', this.findHook)
+      .addNode('find-category', this.findCategory.bind(this))
+      .addNode('find-topic', this.findTopic.bind(this))
+      .addNode('find-hook', this.findHook.bind(this))
       .addNode('save-post', this.savePost.bind(this))
       .addEdge(START, 'find-category')
       .addEdge('find-category', 'find-topic')

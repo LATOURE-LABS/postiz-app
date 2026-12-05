@@ -5,7 +5,10 @@ import useSWR, { useSWRConfig } from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { Select } from '@gitroom/react/form/select';
-import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import {
+  offeredTiers,
+  pricing,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { setCookie } from '@gitroom/frontend/components/layout/layout.context';
@@ -622,13 +625,11 @@ export const Subscription = () => {
       <option>
         {t('add_free_subscription', '-- ADD FREE SUBSCRIPTION --')}
       </option>
-      {Object.keys(pricing)
-        .filter((f) => !f.includes('FREE'))
-        .map((key) => (
-          <option key={key} value={key}>
-            {key}
-          </option>
-        ))}
+      {offeredTiers.map((key) => (
+        <option key={key} value={key}>
+          {t(`plan_name_${key}`, pricing[key].name || key)}
+        </option>
+      ))}
     </Select>
   );
 };
@@ -1324,6 +1325,51 @@ const ViewStats = () => {
   );
 };
 
+const ViewNetworks = () => {
+  const t = useT();
+  const handleClick = useCallback(() => {
+    window.location.href = '/admin/networks';
+  }, []);
+  return (
+    <div
+      className="px-[10px] rounded-[4px] bg-green-700 text-white cursor-pointer whitespace-nowrap"
+      onClick={handleClick}
+    >
+      {t('view_networks', 'Networks')}
+    </div>
+  );
+};
+
+const ViewClients = () => {
+  const t = useT();
+  const handleClick = useCallback(() => {
+    window.location.href = '/admin/clients';
+  }, []);
+  return (
+    <div
+      className="px-[10px] rounded-[4px] bg-green-700 text-white cursor-pointer whitespace-nowrap"
+      onClick={handleClick}
+    >
+      {t('view_clients', 'Clients')}
+    </div>
+  );
+};
+
+const ViewAi = () => {
+  const t = useT();
+  const handleClick = useCallback(() => {
+    window.location.href = '/admin/ai';
+  }, []);
+  return (
+    <div
+      className="px-[10px] rounded-[4px] bg-green-700 text-white cursor-pointer whitespace-nowrap"
+      onClick={handleClick}
+    >
+      {t('view_ai', 'AI')}
+    </div>
+  );
+};
+
 const ImportDebugPost = () => {
   const { openModal } = useModals();
   const t = useT();
@@ -1588,7 +1634,9 @@ export const Impersonate = () => {
                     X
                   </div>
                 </div>
-                {user?.tier?.current === 'FREE' && <Subscription />}
+                {(user?.tier?.current === 'FREE' || !!user?.trialEndsAt) && (
+                  <Subscription />
+                )}
                 {user?.tier?.team_members && <AddTeamMember />}
                 {billingEnabled && <ManageBilling />}
                 {billingEnabled && <GrantCredits />}
@@ -1612,6 +1660,9 @@ export const Impersonate = () => {
                 <AddAnnouncement />
                 <ViewErrors />
                 <ViewStats />
+                <ViewNetworks />
+                <ViewClients />
+                <ViewAi />
               </div>
             )}
           </div>

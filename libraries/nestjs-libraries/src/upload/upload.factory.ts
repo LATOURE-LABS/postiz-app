@@ -77,8 +77,8 @@ export class UploadFactory {
       !!process.env.RUNPOD_INGEST_ENDPOINT_ID &&
       !!process.env.RUNPOD_CLIPPER_ENDPOINT_ID &&
       !!process.env.DEEPGRAM_API_KEY &&
-      // the clips are picked by the model
-      !!process.env.OPENAI_API_KEY
+      // the clips are picked by the model (Claude)
+      !!process.env.ANTHROPIC_API_KEY
     );
   }
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, FC, ReactNode, useContext, useEffect } from 'react';
+import i18next from '@gitroom/react/translation/i18next';
 interface VariableContextInterface {
   stripeClient: string;
   billingEnabled: boolean;
@@ -39,6 +40,10 @@ interface VariableContextInterface {
   googleAdsId?: string;
   googleAdsTrialTracking?: string;
   recaptchaSiteKey?: string;
+  brandName: string;
+  brandLogoUrl: string;
+  brandLogoTextUrl: string;
+  sourceCodeUrl: string;
 }
 const VariableContext = createContext({
   stripeClient: '',
@@ -77,6 +82,10 @@ const VariableContext = createContext({
   sentryDsn: '',
   extensionId: '',
   recaptchaSiteKey: '',
+  brandName: 'Postiz',
+  brandLogoUrl: '',
+  brandLogoTextUrl: '',
+  sourceCodeUrl: '',
 } as VariableContextInterface);
 export const VariableContextComponent: FC<
   VariableContextInterface & {
@@ -84,6 +93,12 @@ export const VariableContextComponent: FC<
   }
 > = (props) => {
   const { children, ...otherProps } = props;
+  // translations read the product name as {{brand}}, set before any child
+  // renders so the server and the browser output the same text
+  i18next.options.interpolation!.defaultVariables = {
+    ...i18next.options.interpolation?.defaultVariables,
+    brand: otherProps.brandName,
+  };
   useEffect(() => {
     if (typeof window !== 'undefined') {
       // @ts-ignore

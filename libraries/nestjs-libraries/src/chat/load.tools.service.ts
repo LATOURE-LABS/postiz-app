@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Agent } from '@mastra/core/agent';
-import { openai } from '@ai-sdk/openai';
+import { AiClientService } from '@gitroom/nestjs-libraries/ai/ai.client.service';
 import { Memory } from '@mastra/memory';
 import { pStore } from '@gitroom/nestjs-libraries/chat/mastra.store';
 import { array, object, string } from 'zod';
@@ -20,7 +20,10 @@ const renderArray = (list: string[], show: boolean) => {
 
 @Injectable()
 export class LoadToolsService {
-  constructor(private _moduleRef: ModuleRef) {}
+  constructor(
+    private _moduleRef: ModuleRef,
+    private _aiClientService: AiClientService
+  ) {}
 
   async loadTools(mcpOnly = false) {
     return (
@@ -117,7 +120,9 @@ export class LoadToolsService {
       )}
 `;
       },
-      model: openai('gpt-6.2-sol'),
+      // the Claude model picked in /admin/ai, read on every request
+      model: async () =>
+        this._aiClientService.aiSdk()(await this._aiClientService.model()),
       tools,
       memory: new Memory({
         storage: pStore,

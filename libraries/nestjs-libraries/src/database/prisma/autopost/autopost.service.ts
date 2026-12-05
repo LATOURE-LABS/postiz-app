@@ -6,10 +6,8 @@ import { END, START, StateGraph } from '@langchain/langgraph';
 import { AutoPost, Integration } from '@prisma/client';
 import { BaseMessage } from '@langchain/core/messages';
 import striptags from 'striptags';
-import { ChatOpenAI } from '@langchain/openai';
 import { JSDOM } from 'jsdom';
-import { z } from 'zod';
-import { ChatPromptTemplate } from '@langchain/core/prompts';
+import * as z from 'zod/v4';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import Parser from 'rss-parser';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
@@ -22,6 +20,7 @@ import {
 import { OpenaiService } from '@gitroom/nestjs-libraries/openai/openai.service';
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
+import { AiClientService } from '@gitroom/nestjs-libraries/ai/ai.client.service';
 const parser = new Parser();
 
 interface WorkflowChannelsState {
@@ -37,11 +36,6 @@ interface WorkflowChannelsState {
     description: string;
   };
 }
-
-const model = new ChatOpenAI({
-  apiKey: process.env.OPENAI_API_KEY || 'sk-proj-',
-  model: 'gpt-6.2-sol',
-});
 
 const generateContent = z.object({
   socialMediaPostContent: z
@@ -63,7 +57,8 @@ export class AutopostService {
     private _temporalService: TemporalService,
     private _integrationService: IntegrationService,
     private _postsService: PostsService,
-    private _openaiService: OpenaiService
+    private _openaiService: OpenaiService,
+    private _aiClientService: AiClientService
   ) {}
 
   async stopAll(org: string) {
@@ -252,8 +247,9 @@ export class AutopostService {
       };
     }
 
-    const structuredOutput = model.withStructuredOutput(generateContent);
-    const { socialMediaPostContent } = await ChatPromptTemplate.fromTemplate(
+    const output = await this._aiClientService.structured(
+      generateContent,
+      'You write social media posts.',
       `
         You are an assistant that gets raw 'description' of a content and generate a social media post content.
         Rules:
@@ -264,38 +260,26 @@ export class AutopostService {
         - Add emojis when needed
         
         'description':
-        {content}
+        ${description}
       `
-    )
-      .pipe(structuredOutput)
-      .invoke({
-        content: description,
-      });
+    );
 
     return {
       ...state,
-      description: socialMediaPostContent,
+      description: output?.socialMediaPostContent || '',
     };
   }
 
   async generatePicture(state: WorkflowChannelsState) {
-    const structuredOutput = model.withStructuredOutput(dallePrompt);
-    const { generatedTextToBeSentToDallE } =
-      await ChatPromptTemplate.fromTemplate(
-        `
-        You are an assistant that gets description and generate a prompt that will be sent to DallE to generate pictures.
-        
-        content:
-        {content}
-      `
-      )
-        .pipe(structuredOutput)
-        .invoke({
-          content: state.load.description || state.description,
-        });
+    const output = await this._aiClientService.structured(
+      dallePrompt,
+      'You are an assistant that gets description and generate a prompt that will be sent to an image model to generate pictures.',
+      `content:
+${state.load.description || state.description}`
+    );
 
     const generatedImage = await this._openaiService.generateImage(
-      generatedTextToBeSentToDallE
+      output?.generatedTextToBeSentToDallE || state.description
     );
     const image = await this.storage.uploadSimple(
       'data:image/png;base64,' + generatedImage
@@ -401,13 +385,17 @@ export class AutopostService {
       .addEdge('schedule-post', 'update-url')
       .addEdge('update-url', END);
 
+    // the AI it uses is counted on the organization's credits; with none
+    // left, the AI request is refused and this run fails like any API error
     const app = workflow.compile();
-    await app.invoke({
-      messages: [],
-      id,
-      body: getPost,
-      load,
-      integrations: integrationsToSend,
-    });
+    await this._aiClientService.run(getPost.organizationId, 'autopost', () =>
+      app.invoke({
+        messages: [],
+        id,
+        body: getPost,
+        load,
+        integrations: integrationsToSend,
+      })
+    );
   }
 }

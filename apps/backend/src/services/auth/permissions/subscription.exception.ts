@@ -21,6 +21,8 @@ export class SubscriptionExceptionFilter implements ExceptionFilter {
     response.status(status).json({
       statusCode: status,
       message,
+      // lets the frontend show the message in the user's language
+      section: error.section,
       url: process.env.FRONTEND_URL + '/billing',
       ...(role
         ? { canManageBillingUi: role === 'SUPERADMIN' || role === 'ADMIN' }
@@ -42,7 +44,22 @@ const getErrorMessage = (error: {
     case Sections.CHANNEL:
       switch (error.action) {
         default:
-          return 'You have reached the maximum number of channels for your subscription. Please upgrade your subscription to add more channels.';
+          return 'You have reached the maximum number of channels for your subscription (one account per network for each brand of your plan). Please upgrade your subscription to add more channels.';
+      }
+    case Sections.AI:
+      switch (error.action) {
+        default:
+          return 'AI is not included in your plan.';
+      }
+    case Sections.AI_CREDITS:
+      switch (error.action) {
+        default:
+          return 'You have used all the AI credits of this period. They renew with the next period, or with a bigger plan.';
+      }
+    case Sections.BRANDS:
+      switch (error.action) {
+        default:
+          return 'You have reached the maximum number of brands for your subscription. Please upgrade your subscription to add more brands.';
       }
     case Sections.WEBHOOKS:
       switch (error.action) {

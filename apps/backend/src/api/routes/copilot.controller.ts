@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import {
   CopilotRuntime,
-  OpenAIAdapter,
+  AnthropicAdapter,
   copilotRuntimeNodeHttpEndpoint,
 } from '@copilotkit/runtime';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
@@ -22,6 +22,8 @@ import { Request, Response } from 'express';
 import { RequestContext } from '@mastra/core/di';
 import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permissions.ability';
 import { AuthorizationActions, Sections } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
+import { AiClientService } from '@gitroom/nestjs-libraries/ai/ai.client.service';
+import { AiUsageService } from '@gitroom/nestjs-libraries/database/prisma/ai-usage/ai-usage.service';
 
 export type ChannelsContext = {
   integrations: string;
@@ -43,15 +45,26 @@ const copilotCors = () => ({
 export class CopilotController {
   constructor(
     private _subscriptionService: SubscriptionService,
-    private _mastraService: MastraService
+    private _mastraService: MastraService,
+    private _aiClientService: AiClientService,
+    private _aiUsageService: AiUsageService
   ) {}
+
+  // Claude through the metered client: the requests count on the credits
+  // of the organization (AiContextMiddleware)
+  private async serviceAdapter() {
+    return new AnthropicAdapter({
+      anthropic: this._aiClientService.frameworkAnthropic() as any,
+      model: await this._aiClientService.model(),
+      promptCaching: { enabled: true },
+    });
+  }
+
+  // mounted on every page: credits are checked on the AI requests themselves
   @Post('/chat')
-  chatAgent(@Req() req: Request, @Res() res: Response) {
-    if (
-      process.env.OPENAI_API_KEY === undefined ||
-      process.env.OPENAI_API_KEY === ''
-    ) {
-      Logger.warn('OpenAI API key not set, chat functionality will not work');
+  async chatAgent(@Req() req: Request, @Res() res: Response) {
+    if (!this._aiClientService.isConfigured()) {
+      Logger.warn('Anthropic API key not set, chat functionality will not work');
       return;
     }
 
@@ -59,9 +72,7 @@ export class CopilotController {
       endpoint: '/copilot/chat',
       cors: copilotCors(),
       runtime: new CopilotRuntime(),
-      serviceAdapter: new OpenAIAdapter({
-        model: 'gpt-6.2-sol',
-      }),
+      serviceAdapter: await this.serviceAdapter(),
     });
 
     return copilotRuntimeHandler(req, res);
@@ -74,11 +85,8 @@ export class CopilotController {
     @Res() res: Response,
     @GetOrgFromRequest() organization: Organization
   ) {
-    if (
-      process.env.OPENAI_API_KEY === undefined ||
-      process.env.OPENAI_API_KEY === ''
-    ) {
-      Logger.warn('OpenAI API key not set, chat functionality will not work');
+    if (!this._aiClientService.isConfigured()) {
+      Logger.warn('Anthropic API key not set, chat functionality will not work');
       return;
     }
     const mastra = await this._mastraService.mastra();
@@ -105,12 +113,16 @@ export class CopilotController {
       endpoint: '/copilot/agent',
       cors: copilotCors(),
       runtime,
-      serviceAdapter: new OpenAIAdapter({
-        model: 'gpt-6.2-sol',
-      }),
+      serviceAdapter: await this.serviceAdapter(),
     });
 
     return copilotRuntimeHandler(req, res);
+  }
+
+  // the AI credits of this period (AiUsageService)
+  @Get('/ai-credits')
+  aiCredits(@GetOrgFromRequest() organization: Organization) {
+    return this._aiUsageService.credits(organization.id);
   }
 
   @Get('/credits')

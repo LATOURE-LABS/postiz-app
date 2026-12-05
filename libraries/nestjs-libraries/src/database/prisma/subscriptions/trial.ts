@@ -25,6 +25,18 @@ export const newTrialEndsAt = () => {
 export const isInTrial = (org?: { trialEndsAt?: Date | null } | null) =>
   !!org?.trialEndsAt && dayjs(org.trialEndsAt).isAfter(dayjs());
 
+// Where the usage of the current trial counts from: TRIAL_DAYS before its end
+// (a trial given again later starts over), never before the organization existed
+export const trialStartedAt = (org: {
+  createdAt?: Date | null;
+  trialEndsAt?: Date | null;
+}) => {
+  const start = dayjs(org.trialEndsAt).subtract(trialDays() ?? 14, 'day');
+  return org.createdAt && dayjs(org.createdAt).isAfter(start)
+    ? dayjs(org.createdAt).toDate()
+    : start.toDate();
+};
+
 // The plan of an organization: its subscription, else its trial, else FREE.
 // `unenforced` is the plan every organization gets when no plan is enforced.
 export const currentTier = (

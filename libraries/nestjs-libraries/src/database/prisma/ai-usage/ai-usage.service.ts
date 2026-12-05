@@ -7,7 +7,7 @@ import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/o
 import {
   arePlansEnforced,
   isInTrial,
-  trialDays,
+  trialStartedAt,
 } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
 import { AiSettingsDto } from '@gitroom/nestjs-libraries/dtos/admin/ai-settings.dto';
 
@@ -211,16 +211,13 @@ export class AiUsageService {
       : await this._organizationService.getOrgById(organizationId);
     const trial = !subscription && isInTrial(org);
 
-    // a trial counts from its start (a trial given again later starts over);
-    // a plan from the start of the month, or from its activation when that
-    // is later (the trial's usage is not taken from the plan)
+    // a trial counts from its start; a plan from the start of the month, or
+    // from its activation when that is later (the trial's usage is not taken
+    // from the plan)
     const latest = (...dates: Date[]) =>
       new Date(Math.max(...dates.map((d) => d.getTime())));
     const periodStart = trial
-      ? latest(
-          org!.createdAt,
-          dayjs(org!.trialEndsAt).subtract(trialDays() ?? 14, 'day').toDate()
-        )
+      ? trialStartedAt(org!)
       : subscription
       ? latest(monthStart, subscription.createdAt)
       : monthStart;

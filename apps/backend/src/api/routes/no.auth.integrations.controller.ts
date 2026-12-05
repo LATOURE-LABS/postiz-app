@@ -28,6 +28,7 @@ import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/o
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { ThrottlerRealIpGuard } from '@gitroom/nestjs-libraries/throttler/throttler.provider';
 import { PermissionsService } from '@gitroom/backend/services/auth/permissions/permissions.service';
+import { isInTrial } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
 
 @ApiTags('Integrations')
 @Controller('/integrations')
@@ -79,7 +80,9 @@ export class NoAuthIntegrationsController {
       throw new Error('Organization not found');
     }
 
-    const org = await this._organizationService.getOrgById(organization);
+    const org = await this._organizationService.getOrgByIdWithSubscription(
+      organization
+    );
 
     if (!integrationProvider.customFields) {
       await ioRedis.del(`login:${body.state}`);
@@ -216,9 +219,14 @@ export class NoAuthIntegrationsController {
       }
     }
 
+    // A trial cannot take a channel already connected to another workspace,
+    // or a new account would get a new trial for the same channels.
+    // isTrailing is Stripe's trial: without Stripe it is never cleared
+    const inTrial = process.env.STRIPE_PUBLISHABLE_KEY
+      ? org.isTrailing
+      : !org.subscription && isInTrial(org);
     if (
-      process.env.STRIPE_PUBLISHABLE_KEY &&
-      org.isTrailing &&
+      inTrial &&
       (await this._integrationService.checkPreviousConnections(
         org.id,
         String(id)

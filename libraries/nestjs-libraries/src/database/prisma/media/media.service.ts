@@ -513,7 +513,7 @@ export class MediaService {
       throw new Error(`Video type ${type} not found`);
     }
 
-    if (!video.trial && process.env.STRIPE_PUBLISHABLE_KEY && org.isTrailing) {
+    if (!video.trial && (await this._subscriptionService.isTrialing(org))) {
       throw new HttpException(
         `This video is not available in trial mode. To use it now, open ${process.env.FRONTEND_URL}/billing and click "End trial and pay now" (this charges the plan immediately). Only an admin or the super admin of the organization can end the trial and pay`,
         406
@@ -541,7 +541,7 @@ export class MediaService {
       throw new Error(`Video type ${body.type} not found`);
     }
 
-    if (!video.trial && process.env.STRIPE_PUBLISHABLE_KEY && org.isTrailing) {
+    if (!video.trial && (await this._subscriptionService.isTrialing(org))) {
       throw new HttpException(
         `This video is not available in trial mode. To use it now, open ${process.env.FRONTEND_URL}/billing and click "End trial and pay now" (this charges the plan immediately). Only an admin or the super admin of the organization can end the trial and pay`,
         406

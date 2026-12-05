@@ -31,6 +31,7 @@ import {
   Sections,
   SubscriptionException,
 } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
+import { arePlansEnforced } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
 
 // A reason retrying can't change (private video, no minutes left, no speech):
 // the workflow stops and the message is what the customer reads
@@ -157,10 +158,10 @@ export class ClippingService {
     }
   }
 
-  // Minutes the organization can still spend. An install without billing has no
-  // plans to meter against, the same way image generation treats it
+  // Minutes the organization can still spend. An install without plans has
+  // nothing to meter against
   private async balance(organizationId: string) {
-    if (!process.env.STRIPE_PUBLISHABLE_KEY) {
+    if (!arePlansEnforced()) {
       return MAX_SOURCE_MINUTES;
     }
 

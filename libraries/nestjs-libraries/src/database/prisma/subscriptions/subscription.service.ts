@@ -6,7 +6,11 @@ import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/o
 import { Organization } from '@prisma/client';
 import dayjs from 'dayjs';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
-import { isInTrial } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
+import {
+  isInTrial,
+  TRIAL_TIER,
+  trialStartedAt,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
 import {
   AuthorizationActions,
   Sections,
@@ -29,6 +33,20 @@ export class SubscriptionService {
 
   async isInTrial(organizationId: string) {
     return isInTrial(await this._organizationService.getOrgById(organizationId));
+  }
+
+  // An organization still on its trial, with no plan yet. isTrailing is
+  // Stripe's trial: without Stripe it is never cleared, so the TRIAL_DAYS
+  // trial is read instead
+  async isTrialing(organization: Organization) {
+    if (process.env.STRIPE_PUBLISHABLE_KEY) {
+      return organization.isTrailing;
+    }
+
+    return (
+      isInTrial(organization) &&
+      !(await this._subscriptionRepository.getSubscription(organization.id))
+    );
   }
 
   // What lets an organization publish: a subscription, or a trial not over yet
@@ -611,21 +629,27 @@ export class SubscriptionService {
 
   private async creditsLimit(organization: Organization, checkType: string) {
     // @ts-ignore
-    const type = organization?.subscription?.subscriptionTier || 'FREE';
+    const subscriptionTier = organization?.subscription?.subscriptionTier;
+    // without a plan, the trial counts as its tier until it ends
+    const trial = !subscriptionTier && isInTrial(organization);
+    const type = subscriptionTier || (trial ? TRIAL_TIER : 'FREE');
 
     if (type === 'FREE') {
       return null;
     }
 
     // an organization resolved by its API key comes without the subscription dates
-    const createdAt =
-      // @ts-ignore
-      organization.subscription.createdAt ||
-      (await this._subscriptionRepository.getSubscription(organization.id))
-        ?.createdAt;
+    const createdAt = trial
+      ? undefined
+      : // @ts-ignore
+        organization.subscription.createdAt ||
+        (await this._subscriptionRepository.getSubscription(organization.id))
+          ?.createdAt;
 
     return {
-      from: this.currentPeriodStart(createdAt),
+      from: trial
+        ? dayjs(trialStartedAt(organization))
+        : this.currentPeriodStart(createdAt),
       max:
         checkType === 'ai_images'
           ? pricing[type].image_generation_count

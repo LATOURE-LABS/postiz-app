@@ -19,6 +19,12 @@ import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/o
 import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
 import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import {
+  arePlansEnforced,
+  currentTier,
+  isInTrial,
+  trialStartedAt,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
+import {
   AutomationActionParams,
   AutomationActionType,
 } from '@gitroom/nestjs-libraries/integrations/automation.decorator';
@@ -398,38 +404,45 @@ export class AutomationService {
     const org = await this._organizationService.getOrgByIdWithSubscription(
       orgId
     );
-    const tier = org?.subscription?.subscriptionTier || 'FREE';
+    // without a plan, the trial counts as its tier until it ends
+    const trial = !org?.subscription && isInTrial(org);
+    const tier = currentTier(
+      org?.subscription?.subscriptionTier,
+      trial,
+      'FREE'
+    );
     return {
-      subscription: org?.subscription,
+      since: org && org.subscription
+        ? this._subscriptionService
+            .currentPeriodStart(org.subscription.createdAt)
+            .toDate()
+        : trial
+        ? trialStartedAt(org!)
+        : undefined,
       total: pricing[tier]?.automation_runs || 0,
     };
   }
 
   async hasAutomationsPlan(orgId: string) {
-    if (!process.env.STRIPE_PUBLISHABLE_KEY) {
+    if (!arePlansEnforced()) {
       return true;
     }
 
     return (await this.plan(orgId)).total > 0;
   }
 
-  // The people this month can still reach, Infinity without billing
+  // The people this period can still reach, Infinity without plans
   async runsQuota(orgId: string) {
-    if (!process.env.STRIPE_PUBLISHABLE_KEY) {
+    if (!arePlansEnforced()) {
       return Infinity;
     }
 
-    const { subscription, total } = await this.plan(orgId);
-    if (!total || !subscription) {
+    const { since, total } = await this.plan(orgId);
+    if (!total || !since) {
       return 0;
     }
 
-    const used = await this._automationRepository.countSentRuns(
-      orgId,
-      this._subscriptionService
-        .currentPeriodStart(subscription.createdAt)
-        .toDate()
-    );
+    const used = await this._automationRepository.countSentRuns(orgId, since);
 
     return total - used;
   }

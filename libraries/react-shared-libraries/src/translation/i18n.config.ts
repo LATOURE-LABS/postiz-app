@@ -1,20 +1,8 @@
-export const fallbackLng = 'en';
-export const languages = [
-  fallbackLng,
-  'he',
-  'ru',
-  'zh',
-  'fr',
-  'es',
-  'pt',
-  'de',
-  'it',
-  'ja',
-  'ko',
-  'ar',
-  'tr',
-  'vi',
-];
+// Tamtam ships in French and English: French first, so it is what a browser
+// asking for neither language gets. The other locales stay in the repository
+// to keep upstream merges simple, they are just not offered.
+export const fallbackLng = 'fr';
+export const languages = [fallbackLng, 'en'];
 
 export const defaultNS = 'translation';
 export const cookieName = 'i18next';

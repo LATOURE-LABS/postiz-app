@@ -155,6 +155,15 @@ export const SettingsPopup: FC<{
           ))}
         </div>
         <div>
+          {/* AGPL-3.0 section 13: network users must be offered the source code */}
+          <a
+            href="https://github.com/LATOURE-LABS/postiz-app"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[12px] text-textItemBlur hover:text-newTextColor underline"
+          >
+            {t('source_code', 'Source code')}
+          </a>
           {showLogout && (
             <div className="mt-4 mobile:mt-[8px]">
               <LogoutComponent />

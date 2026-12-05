@@ -9,6 +9,8 @@ import { PaymentController } from '@gitroom/backend/api/routes/payment.controlle
 import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
 import { PaymentProviderManager } from '@gitroom/nestjs-libraries/services/payment/payment.provider.manager';
 import { RevenueCatProvider } from '@gitroom/nestjs-libraries/services/payment/providers/revenuecat.provider';
+import { FeexpayProvider } from '@gitroom/nestjs-libraries/services/payment/providers/feexpay.provider';
+import { FeexpayController } from '@gitroom/backend/api/routes/feexpay.controller';
 import { AnalyticsController } from '@gitroom/backend/api/routes/analytics.controller';
 import { PoliciesGuard } from '@gitroom/backend/services/auth/permissions/permissions.guard';
 import { PermissionsService } from '@gitroom/backend/services/auth/permissions/permissions.service';
@@ -68,6 +70,7 @@ const authenticatedController = [
   MediaController,
   ClippingController,
   BillingController,
+  FeexpayController,
   NotificationsController,
   CopilotController,
   WebhookController,
@@ -111,6 +114,7 @@ const authenticatedController = [
     PaymentService,
     PaymentProviderManager,
     RevenueCatProvider,
+    FeexpayProvider,
     OpenaiService,
     ExtractContentService,
     AuthMiddleware,

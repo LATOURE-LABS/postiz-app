@@ -143,6 +143,20 @@ export class SubscriptionService {
     );
   }
 
+  // A payment provider taking over the organization's subscription row: a
+  // plan given by hand under a provider that is not set up anymore, or a row
+  // left by a removed plan. A lifetime plan is never taken over.
+  async switchProvider(organizationId: string, provider: string) {
+    const current = await this._subscriptionRepository.getSubscriptionByOrgId(
+      organizationId
+    );
+    if (!current || current.provider === provider || current.isLifetime) {
+      return false;
+    }
+    await this._subscriptionRepository.setProvider(organizationId, provider);
+    return true;
+  }
+
   updateCustomerId(organizationId: string, customerId: string) {
     return this._subscriptionRepository.updateCustomerId(
       organizationId,

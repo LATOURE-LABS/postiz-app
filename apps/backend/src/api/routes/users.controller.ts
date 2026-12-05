@@ -36,6 +36,7 @@ import { RealIP } from 'nestjs-real-ip';
 import { UserAgent } from '@gitroom/nestjs-libraries/user/user.agent';
 import { TrackEnum } from '@gitroom/nestjs-libraries/user/track.enum';
 import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
+import { FEEXPAY_PROVIDER } from '@gitroom/nestjs-libraries/services/payment/payment.providers';
 import {
   AuthorizationActions,
   Sections,
@@ -113,6 +114,14 @@ export class UsersController {
       trialEndsAt:
         arePlansEnforced() && !subscription
           ? organization.trialEndsAt || null
+          : null,
+      // end of the paid period of a prepaid plan (FeexPay), for the
+      // renewal banner; past it the plan is kept GRACE_DAYS more
+      paidUntil:
+        subscription?.provider === FEEXPAY_PROVIDER &&
+        !subscription?.deletedAt &&
+        subscription?.cancelAt
+          ? subscription.cancelAt
           : null,
       // @ts-ignore
       role: organization?.users[0]?.role,
@@ -265,8 +274,21 @@ export class UsersController {
     const subscription = await this._paymentService.getSubscription(
       organization.id
     );
+    let billingProvider: string | undefined;
+    try {
+      billingProvider =
+        await this._paymentService.getProviderNameForOrganization(
+          organization.id,
+          'web'
+        );
+    } catch (err) {
+      billingProvider = undefined;
+    }
 
-    return subscription ? { subscription } : { subscription: undefined };
+    return {
+      subscription: subscription || undefined,
+      billingProvider,
+    };
   }
 
   @Get('/subscription/tiers')

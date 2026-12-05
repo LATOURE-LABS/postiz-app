@@ -32,11 +32,16 @@ export class PaymentProviderManager {
     }));
   }
 
-  // First registered provider of a platform is the one new subscriptions use
+  // The provider new subscriptions of a platform use: the one named by
+  // WEB_PAYMENT_PROVIDER / MOBILE_PAYMENT_PROVIDER (e.g. feexpay), otherwise
+  // the first registered one of the platform
   getDefaultProvider(platform: PaymentPlatform) {
-    const found = this.getProviders().find(
+    const providers = this.getProviders().filter(
       (p) => p.provider.platform === platform
     );
+    const wanted = process.env[`${platform.toUpperCase()}_PAYMENT_PROVIDER`];
+    const found =
+      (wanted && providers.find((p) => p.name === wanted)) || providers[0];
 
     if (!found) {
       throw new Error(`No payment provider registered for ${platform}`);

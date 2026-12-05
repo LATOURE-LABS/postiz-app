@@ -49,6 +49,7 @@ model Organization {
   oauthApp            OAuthApp[]
   oauthAuthorizations OAuthAuthorization[]
   aiUsage             AiUsage[]
+  billingPayments     BillingPayment[]
 
   @@index([apiKey])
   @@index([streakSince])
@@ -1989,4 +1990,47 @@ model AiUsage {
 
   @@index([organizationId, createdAt])
   @@index([createdAt])
+}
+
+// One payment of a prepaid period (FeexPay has no subscriptions: every
+// payment buys a month or a year). The subscription row says what the
+// organization has now; these rows are the history and the in-flight
+// payments. `reference` is the payment provider's transaction id.
+model BillingPayment {
+  id             String               @id @default(uuid())
+  organizationId String
+  organization   Organization         @relation(fields: [organizationId], references: [id])
+  userId         String?
+  provider       String
+  status         BillingPaymentStatus @default(CREATED)
+  tier           SubscriptionTier
+  period         Period
+  amount         Int
+  currency       String
+  // card, or the provider channel (mtn, moov, wave_ci...)
+  method         String?
+  phoneNumber    String?
+  reference      String?              @unique
+  idempotencyKey String               @unique @default(uuid())
+  checkoutUrl    String?
+  failureReason  String?
+  // the period this payment pays for, set once it succeeds
+  periodStart    DateTime?
+  periodEnd      DateTime?
+  // renewal reminders already sent for periodEnd (J-7, J-3, J0)
+  remindersSent  String[]             @default([])
+  paidAt         DateTime?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@index([organizationId])
+  @@index([status])
+  @@index([periodEnd])
+}
+
+enum BillingPaymentStatus {
+  CREATED
+  PENDING
+  SUCCESSFUL
+  FAILED
 }

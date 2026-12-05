@@ -42,6 +42,13 @@ export abstract class PaymentProviderAbstract {
   // Apply a validated webhook event to our subscriptions
   abstract processWebhook(event: any): Promise<any>;
 
+  // Whether this provider is set up on this server (its keys are there). A
+  // subscription left under a provider that is not set up anymore (a plan
+  // given by hand before the payment provider changed) can be taken over.
+  isEnabled(): boolean {
+    return true;
+  }
+
   protected notSupported(): never {
     throw new HttpException(
       `This action is not supported on ${this.platform}`,

@@ -81,6 +81,11 @@ export class PaymentService {
     const current = this._paymentProviderManager.getProvider(
       subscription.provider
     );
+    // a plan given by hand under a provider that is not set up anymore is
+    // renewed through the provider in use
+    if (current.platform === platform && !current.isEnabled()) {
+      return this._paymentProviderManager.getDefaultProvider(platform).provider;
+    }
     if (current.platform !== platform) {
       throw new HttpException(
         `Your subscription is managed on ${current.platform}, please use ${current.platform} to manage it`,
@@ -89,6 +94,31 @@ export class PaymentService {
     }
 
     return current;
+  }
+
+  // The name of the provider getProviderForOrganization picks, for the
+  // billing page (a prepaid provider shows "paid until" and "Renew")
+  async getProviderNameForOrganization(
+    organizationId: string,
+    platform: PaymentPlatform
+  ) {
+    const subscription =
+      await this._subscriptionService.getSubscriptionByOrganizationId(
+        organizationId
+      );
+    if (subscription) {
+      try {
+        const current = this._paymentProviderManager.getProvider(
+          subscription.provider
+        );
+        if (current.platform !== platform || current.isEnabled()) {
+          return subscription.provider;
+        }
+      } catch (err) {
+        /** a provider removed from the build: the default one **/
+      }
+    }
+    return this._paymentProviderManager.getDefaultProvider(platform).name;
   }
 
   // An organization subscribed through one provider cannot checkout, sync or
@@ -107,6 +137,11 @@ export class PaymentService {
       subscription.provider
     );
     const requested = this._paymentProviderManager.getProvider(provider);
+
+    // a plan left under a provider that is not set up anymore can be taken over
+    if (current.platform === requested.platform && !current.isEnabled()) {
+      return;
+    }
 
     throw new HttpException(
       current.platform !== requested.platform

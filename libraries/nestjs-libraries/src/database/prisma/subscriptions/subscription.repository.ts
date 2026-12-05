@@ -133,6 +133,13 @@ export class SubscriptionRepository {
     });
   }
 
+  setProvider(organizationId: string, provider: string) {
+    return this._subscription.model.subscription.update({
+      where: { organizationId },
+      data: { provider },
+    });
+  }
+
   async getSubscriptionByOrgId(orgId: string) {
     return this._subscription.model.subscription.findFirst({
       where: {

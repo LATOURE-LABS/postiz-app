@@ -24,6 +24,16 @@ export class InfiniteWorkflowRegister implements OnModuleInit {
             taskQueue: 'main',
           });
       } catch (err) {}
+
+      // prepaid billing (FeexPay): reminders, expiry, missed webhooks
+      try {
+        await this._temporalService.client
+          ?.getRawClient()
+          ?.workflow?.start('prepaidBillingWorkflow', {
+            workflowId: 'prepaid-billing-workflow',
+            taskQueue: 'main',
+          });
+      } catch (err) {}
     }
   }
 }

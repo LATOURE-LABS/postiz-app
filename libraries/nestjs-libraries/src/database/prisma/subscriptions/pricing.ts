@@ -21,20 +21,16 @@ export interface PricingInnerInterface {
   // one account per network, so a plan of N brands takes N accounts of each
   // network. Undefined: no brand limit (upstream plans)
   brands?: number;
-  // the name shown to customers
-  name?: string;
 }
 export interface PricingInterface {
   [key: string]: PricingInnerInterface;
 }
-// Prices are in FCFA (XOF), a year costs 10 months. Every plan has every
-// feature, plans only differ by their number of brands.
-export const PLAN_CURRENCY = 'XOF';
-
+// The limits of each plan are what the app enforces. The prices are the
+// upstream ones, used by the in-app checkout only: with an external billing
+// service (EXTERNAL_BILLING_URL) plans are sold and priced there.
 export const pricing: PricingInterface = {
   FREE: {
     current: 'FREE',
-    name: 'Free',
     month_price: 0,
     year_price: 0,
     brands: 0,
@@ -56,9 +52,8 @@ export const pricing: PricingInterface = {
   },
   STANDARD: {
     current: 'STANDARD',
-    name: 'Solo',
-    month_price: 4900,
-    year_price: 49000,
+    month_price: 29,
+    year_price: 278,
     brands: 1,
     channel: 10,
     posts_per_month: 1000000,
@@ -78,9 +73,8 @@ export const pricing: PricingInterface = {
   },
   PRO: {
     current: 'PRO',
-    name: 'Pro',
-    month_price: 14900,
-    year_price: 149000,
+    month_price: 49,
+    year_price: 470,
     brands: 5,
     channel: 50,
     posts_per_month: 1000000,
@@ -100,9 +94,8 @@ export const pricing: PricingInterface = {
   },
   ULTIMATE: {
     current: 'ULTIMATE',
-    name: 'Agency',
-    month_price: 34900,
-    year_price: 349000,
+    month_price: 99,
+    year_price: 950,
     brands: 15,
     channel: 150,
     posts_per_month: 1000000,
@@ -123,9 +116,8 @@ export const pricing: PricingInterface = {
   // not offered, kept for the code paths and rows that still name it
   TEAM: {
     current: 'TEAM',
-    name: 'Pro',
-    month_price: 14900,
-    year_price: 149000,
+    month_price: 39,
+    year_price: 374,
     brands: 5,
     channel: 50,
     posts_per_month: 1000000,

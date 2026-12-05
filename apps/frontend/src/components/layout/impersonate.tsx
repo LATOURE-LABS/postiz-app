@@ -627,7 +627,7 @@ export const Subscription = () => {
       </option>
       {offeredTiers.map((key) => (
         <option key={key} value={key}>
-          {t(`plan_name_${key}`, pricing[key].name || key)}
+          {t(`plan_name_${key}`, key.charAt(0) + key.slice(1).toLowerCase())}
         </option>
       ))}
     </Select>

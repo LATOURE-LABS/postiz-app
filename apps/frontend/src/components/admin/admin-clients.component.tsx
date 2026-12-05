@@ -49,9 +49,10 @@ interface ClientsStats {
 
 const PAGE_SIZE = 20;
 
-// plan names are translated, pricing.ts holds the English ones
+// neutral tier labels (plan_name_<TIER> translations); an external billing
+// service names and sells the plans
 const planName = (t: ReturnType<typeof useT>, tier: string) =>
-  t(`plan_name_${tier}`, pricing[tier]?.name || tier);
+  t(`plan_name_${tier}`, tier.charAt(0) + tier.slice(1).toLowerCase());
 
 const useClientsList = (search: string, page: number) => {
   const fetch = useFetch();

@@ -1324,6 +1324,21 @@ const ViewStats = () => {
   );
 };
 
+const ViewNetworks = () => {
+  const t = useT();
+  const handleClick = useCallback(() => {
+    window.location.href = '/admin/networks';
+  }, []);
+  return (
+    <div
+      className="px-[10px] rounded-[4px] bg-green-700 text-white cursor-pointer whitespace-nowrap"
+      onClick={handleClick}
+    >
+      {t('view_networks', 'Networks')}
+    </div>
+  );
+};
+
 const ImportDebugPost = () => {
   const { openModal } = useModals();
   const t = useT();
@@ -1612,6 +1627,7 @@ export const Impersonate = () => {
                 <AddAnnouncement />
                 <ViewErrors />
                 <ViewStats />
+                <ViewNetworks />
               </div>
             )}
           </div>

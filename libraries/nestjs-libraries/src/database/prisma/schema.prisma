@@ -1939,3 +1939,13 @@ model Announcement {
   color       AnnouncementColor @default(INFO)
   createdAt   DateTime          @default(now())
 }
+
+// Providers a super admin opened to new connections (/admin/networks).
+// A provider without a row, or with enabled = false, cannot be connected
+// as a new channel; channels already connected keep working.
+model ProviderAvailability {
+  identifier String   @id
+  enabled    Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}

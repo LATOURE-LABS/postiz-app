@@ -1,7 +1,10 @@
 import {
+  Body,
   Controller,
   Get,
   HttpException,
+  Param,
+  Put,
   Query,
 } from '@nestjs/common';
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
@@ -9,6 +12,8 @@ import { User } from '@prisma/client';
 import { ApiTags } from '@nestjs/swagger';
 import { ErrorsService } from '@gitroom/nestjs-libraries/database/prisma/errors/errors.service';
 import { AdminStatsService } from '@gitroom/nestjs-libraries/database/prisma/admin-stats/admin-stats.service';
+import { ProviderAvailabilityService } from '@gitroom/nestjs-libraries/database/prisma/provider-availability/provider-availability.service';
+import { ProviderAvailabilityDto } from '@gitroom/nestjs-libraries/dtos/admin/provider-availability.dto';
 import dayjs from 'dayjs';
 
 @ApiTags('Admin')
@@ -16,7 +21,8 @@ import dayjs from 'dayjs';
 export class AdminController {
   constructor(
     private _errorsService: ErrorsService,
-    private _adminStatsService: AdminStatsService
+    private _adminStatsService: AdminStatsService,
+    private _providerAvailabilityService: ProviderAvailabilityService
   ) {}
 
   private assertSuperAdmin(user: User) {
@@ -67,5 +73,24 @@ export class AdminController {
       to: toDate.endOf('day').toDate(),
       unknownOnly: unknownOnly === 'true' || unknownOnly === '1',
     });
+  }
+
+  @Get('/networks')
+  listNetworks(@GetUserFromRequest() user: User) {
+    this.assertSuperAdmin(user);
+    return this._providerAvailabilityService.list();
+  }
+
+  @Put('/networks/:identifier')
+  setNetwork(
+    @GetUserFromRequest() user: User,
+    @Param('identifier') identifier: string,
+    @Body() body: ProviderAvailabilityDto
+  ) {
+    this.assertSuperAdmin(user);
+    return this._providerAvailabilityService.setEnabled(
+      identifier,
+      body.enabled
+    );
   }
 }

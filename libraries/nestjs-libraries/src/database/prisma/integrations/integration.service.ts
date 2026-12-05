@@ -294,6 +294,25 @@ export class IntegrationService {
     return this._integrationRepository.getIntegrationById(org, id);
   }
 
+  // A connection can start when the provider is open to new channels
+  // (/admin/networks), or when it reconnects a channel of that provider the
+  // organization already has (refresh = its internal id), whatever the
+  // provider's state.
+  async canStartConnection(org: string, integration: string, refresh?: string) {
+    if (
+      await this._integrationManager.isAvailableForNewConnections(integration)
+    ) {
+      return true;
+    }
+
+    if (!refresh) {
+      return false;
+    }
+
+    const existing = await this.getIntegrationByInternalId(org, refresh);
+    return existing?.providerIdentifier === integration;
+  }
+
   getIntegrationByInternalId(org: string, internalId: string) {
     return this._integrationRepository.getIntegrationByInternalId(
       org,
@@ -757,7 +776,9 @@ export class IntegrationService {
       !this._integrationManager
         .getAllowedSocialsIntegrations()
         .includes(integration) ||
-      this._integrationManager.isHiddenProvider(integration)
+      !(await this._integrationManager.isAvailableForNewConnections(
+        integration
+      ))
     ) {
       throw new HttpException('Integration not allowed', HttpStatus.BAD_REQUEST);
     }
@@ -853,6 +874,16 @@ export class IntegrationService {
   async startConnectLink(token: string) {
     const { org, integration, redirectUrl, allowMultiple } =
       await this.loadConnectLink(token);
+
+    // the provider may have been closed to new channels since the link was made
+    if (
+      !(await this._integrationManager.isAvailableForNewConnections(
+        integration
+      ))
+    ) {
+      throw new HttpException('Integration not allowed', HttpStatus.BAD_REQUEST);
+    }
+
     const provider = this._integrationManager.getSocialIntegration(integration);
 
     try {

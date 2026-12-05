@@ -256,7 +256,12 @@ export class IntegrationsController {
     if (
       !this._integrationManager
         .getAllowedSocialsIntegrations()
-        .includes(integration)
+        .includes(integration) ||
+      !(await this._integrationService.canStartConnection(
+        org.id,
+        integration,
+        refresh
+      ))
     ) {
       throw new Error('Integration not allowed');
     }

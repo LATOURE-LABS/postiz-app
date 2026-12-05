@@ -48,6 +48,10 @@ export async function proxy(request: NextRequest) {
     nextUrl.pathname.startsWith('/p/') ||
     nextUrl.pathname.startsWith('/provider/') ||
     nextUrl.pathname.startsWith('/icons/') ||
+    // the legal pages, linked from the sign-up page and the platforms' app reviews
+    ['/terms', '/privacy', '/data-deletion', '/legal-notice'].includes(
+      nextUrl.pathname.replace(/\/$/, '')
+    ) ||
     // the consent screen of MCP / OAuth clients handles signed-out visitors
     // itself (sign in and come back, or connect a self-hosted instance)
     nextUrl.pathname.startsWith('/oauth/authorize')

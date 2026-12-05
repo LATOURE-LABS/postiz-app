@@ -1189,7 +1189,7 @@
   "plan_name_PRO": "Pro",
   "plan_name_TEAM": "Pro",
   "plan_name_ULTIMATE": "Agency",
-  "plan_limit_ai": "You have used all the AI credits of your plan for this period. Choose a bigger plan to get more.",
+  "plan_limit_ai": "AI is not included in your plan.",
   "ai_credits_left": "AI credits: {{left}} / {{quota}}",
   "ai_credits_hint": "Every AI request uses credits according to its size. They renew every month.",
   "view_ai": "AI",
@@ -1214,5 +1214,6 @@
   "admin_ai_col_cost": "Cost",
   "admin_ai_top": "Largest spenders this month (organization id)",
   "admin_ai_requests": "requests",
-  "admin_clients_col_ai": "AI this month"
+  "admin_clients_col_ai": "AI this month",
+  "plan_limit_ai_credits": "You have used all the AI credits of this period. They renew with the next period, or with a bigger plan."
 }

@@ -16,6 +16,7 @@ import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/in
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
 import { AiClientService } from '@gitroom/nestjs-libraries/ai/ai.client.service';
+import { AiUsageService } from '@gitroom/nestjs-libraries/database/prisma/ai-usage/ai-usage.service';
 import { OpenaiService } from '@gitroom/nestjs-libraries/openai/openai.service';
 import { DeepgramService } from '@gitroom/nestjs-libraries/deepgram/deepgram.service';
 import { organizationId } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
@@ -79,7 +80,8 @@ export class ClippingService {
     private _openAi: OpenaiService,
     private _deepgram: DeepgramService,
     private _temporalService: TemporalService,
-    private _aiClientService: AiClientService
+    private _aiClientService: AiClientService,
+    private _aiUsageService: AiUsageService
   ) {}
 
   // Every intermediate file is a flat key, because removeFile only keeps the
@@ -192,10 +194,19 @@ export class ClippingService {
       throw new HttpException('Only YouTube videos can be clipped', 400);
     }
 
-    if (org.isTrailing) {
+    // isTrailing is Stripe's trial: without Stripe it is never cleared
+    if (process.env.STRIPE_PUBLISHABLE_KEY && org.isTrailing) {
       throw new HttpException(
         `Clipping is not available in trial mode. To use it now, open ${process.env.FRONTEND_URL}/billing and click "End trial and pay now" (this charges the plan immediately). Only an admin or the super admin of the organization can end the trial and pay`,
         406
+      );
+    }
+
+    // the clips are picked by Claude at the end: no credit, no clipping
+    if (!(await this._aiUsageService.hasCredits(org.id))) {
+      throw new HttpException(
+        'You have used all the AI credits of this period.',
+        402
       );
     }
 

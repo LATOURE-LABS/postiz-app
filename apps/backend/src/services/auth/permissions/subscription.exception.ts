@@ -49,7 +49,12 @@ const getErrorMessage = (error: {
     case Sections.AI:
       switch (error.action) {
         default:
-          return 'You have used all the AI credits of your plan for this period. Please upgrade your subscription to get more.';
+          return 'AI is not included in your plan.';
+      }
+    case Sections.AI_CREDITS:
+      switch (error.action) {
+        default:
+          return 'You have used all the AI credits of this period. They renew with the next period, or with a bigger plan.';
       }
     case Sections.BRANDS:
       switch (error.action) {

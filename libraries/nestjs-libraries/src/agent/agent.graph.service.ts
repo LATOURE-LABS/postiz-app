@@ -215,8 +215,12 @@ and classify it to one of the following topics: ${allTopics
       `
     );
 
+    if (!output) {
+      throw generationError(new Error('The AI declined to write this hook'));
+    }
+
     return {
-      hook: output?.hook,
+      hook: output.hook,
     };
   }
 
@@ -260,8 +264,12 @@ and classify it to one of the following topics: ${allTopics
       { effort: 'medium' }
     );
 
+    if (!output) {
+      throw generationError(new Error('The AI declined to write this post'));
+    }
+
     return {
-      content: output?.content,
+      content: output.content,
     };
   }
 

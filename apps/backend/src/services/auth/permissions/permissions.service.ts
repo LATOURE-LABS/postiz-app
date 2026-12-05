@@ -236,12 +236,17 @@ export class PermissionsService {
         continue;
       }
 
-      // AI: in the plan, and credits left this period (AiUsageService)
+      // AI credits left this period (AiUsageService), on top of the plan's AI
       if (
-        section === Sections.AI &&
+        section === Sections.AI_CREDITS &&
         options.ai &&
         (await this._aiUsageService.hasCredits(orgId))
       ) {
+        can(action, section);
+        continue;
+      }
+
+      if (section === Sections.AI && options.ai) {
         can(action, section);
         continue;
       }

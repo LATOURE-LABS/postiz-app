@@ -101,8 +101,8 @@ export class AiClientService {
     return !!process.env.ANTHROPIC_API_KEY;
   }
 
-  // One structured answer from Claude, null when it was refused or could not
-  // be parsed. Low effort by default: these are short writing tasks.
+  // One structured answer from Claude, null when Claude refused (an answer
+  // that cannot be parsed throws). Low effort by default: short writing tasks.
   async structured<T extends z.ZodType>(
     schema: T,
     system: string,
@@ -194,18 +194,38 @@ export class AiClientService {
       delete body.top_p;
       delete body.top_k;
       body.output_config = { effort, ...(body.output_config || {}) };
-      body.messages = (body.messages || []).map((message: any) =>
-        message.role === 'assistant' && Array.isArray(message.content)
-          ? {
-              ...message,
-              content: message.content.filter(
-                (block: any) =>
-                  block?.type !== 'thinking' &&
-                  block?.type !== 'redacted_thinking'
-              ),
-            }
-          : message
-      );
+      // forcing a tool is refused by the current models: let Claude choose
+      if (['any', 'tool'].includes(body.tool_choice?.type)) {
+        body.tool_choice = {
+          type: 'auto',
+          ...(body.tool_choice.disable_parallel_tool_use !== undefined
+            ? { disable_parallel_tool_use: body.tool_choice.disable_parallel_tool_use }
+            : {}),
+        };
+      }
+      body.messages = (body.messages || [])
+        .map((message: any) =>
+          message.role === 'assistant' && Array.isArray(message.content)
+            ? {
+                ...message,
+                content: message.content.filter(
+                  (block: any) =>
+                    block?.type !== 'thinking' &&
+                    block?.type !== 'redacted_thinking'
+                ),
+              }
+            : message
+        )
+        // a turn that held only thinking would now be empty, which the API
+        // refuses (consecutive turns of one role are accepted)
+        .filter(
+          (message: any) =>
+            !(
+              message.role === 'assistant' &&
+              Array.isArray(message.content) &&
+              !message.content.length
+            )
+        );
       // the tool list never changes while the system prompt does (it holds
       // the time): cache the tools, within the 4 breakpoints a request allows
       if (
@@ -285,7 +305,7 @@ export class AiClientService {
         response.body
       ) {
         const [forCaller, forMeter] = response.body.tee();
-        this.meterStream(context, forMeter);
+        this.meterStream(context, forMeter, this.requestedModel(init));
         return new Response(forCaller, {
           status: response.status,
           statusText: response.statusText,
@@ -293,7 +313,7 @@ export class AiClientService {
         });
       }
 
-      this.meterMessage(context, response.clone());
+      this.meterMessage(context, response.clone(), this.requestedModel(init));
       return response;
     }) as Fetch;
   }
@@ -309,14 +329,26 @@ export class AiClientService {
     };
   }
 
-  private meterMessage(context: AiCallContext, response: Response) {
+  private requestedModel(init: any) {
+    try {
+      return JSON.parse(init?.body || '{}').model || '';
+    } catch (err) {
+      return '';
+    }
+  }
+
+  private meterMessage(
+    context: AiCallContext,
+    response: Response,
+    requestedModel: string
+  ) {
     response
       .json()
       .then((body: any) =>
         this._aiUsageService.recordTokens(
           context.organizationId,
           context.feature,
-          this.toUsage(body?.model, body?.usage)
+          this.toUsage(body?.model || requestedModel, body?.usage)
         )
       )
       .catch((err) =>
@@ -325,46 +357,66 @@ export class AiClientService {
   }
 
   // message_start carries the input side, each message_delta the cumulative
-  // output side: the last values seen are the request's usage
-  private meterStream(context: AiCallContext, body: ReadableStream) {
+  // output side: the last non-null values seen are the request's usage. A
+  // stream the caller stops is still recorded with what was seen, the input
+  // is billed anyway.
+  private meterStream(
+    context: AiCallContext,
+    body: ReadableStream,
+    requestedModel: string
+  ) {
+    const usage: any = {};
+    let model = requestedModel;
+    const keep = (values: any) => {
+      for (const [key, value] of Object.entries(values || {})) {
+        if (value !== null && value !== undefined) {
+          usage[key] = value;
+        }
+      }
+    };
+
     (async () => {
       const reader = body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
-      let model = '';
-      const usage: any = {};
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) {
-          break;
-        }
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-        for (const line of lines) {
-          if (!line.startsWith('data:')) {
-            continue;
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) {
+            break;
           }
-          try {
-            const event = JSON.parse(line.slice(5));
-            if (event.type === 'message_start') {
-              model = event.message?.model || model;
-              Object.assign(usage, event.message?.usage || {});
-            } else if (event.type === 'message_delta') {
-              Object.assign(usage, event.usage || {});
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+          for (const line of lines) {
+            if (!line.startsWith('data:')) {
+              continue;
             }
-          } catch (err) {
-            // not every data line is JSON (ping)
+            try {
+              const event = JSON.parse(line.slice(5));
+              if (event.type === 'message_start') {
+                model = event.message?.model || model;
+                keep(event.message?.usage);
+              } else if (event.type === 'message_delta') {
+                keep(event.usage);
+              }
+            } catch (err) {
+              // not every data line is JSON (ping)
+            }
           }
         }
+      } catch (err) {
+        // stopped by the caller: what was seen is recorded below
       }
-      await this._aiUsageService.recordTokens(
-        context.organizationId,
-        context.feature,
-        this.toUsage(model, usage)
-      );
+      if (Object.keys(usage).length) {
+        await this._aiUsageService.recordTokens(
+          context.organizationId,
+          context.feature,
+          this.toUsage(model, usage)
+        );
+      }
     })().catch((err) =>
-      Logger.error(`Could not read AI usage: ${err}`, 'AiClientService')
+      Logger.error(`Could not record AI usage: ${err}`, 'AiClientService')
     );
   }
 

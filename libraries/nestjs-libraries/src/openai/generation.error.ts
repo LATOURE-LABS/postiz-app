@@ -24,6 +24,14 @@ export function generationError(err: any): HttpException {
     return err;
   }
 
+  // the AI client refuses a request once the organization's AI credits are used
+  if (err?.status === 402) {
+    return new HttpException(
+      'You have used all the AI credits of this period.',
+      402
+    );
+  }
+
   const message: string =
     err?.error?.message || err?.message || String(err || '');
 

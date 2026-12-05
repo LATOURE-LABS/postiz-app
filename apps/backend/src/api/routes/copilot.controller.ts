@@ -60,8 +60,8 @@ export class CopilotController {
     });
   }
 
+  // mounted on every page: credits are checked on the AI requests themselves
   @Post('/chat')
-  @CheckPolicies([AuthorizationActions.Create, Sections.AI])
   async chatAgent(@Req() req: Request, @Res() res: Response) {
     if (!this._aiClientService.isConfigured()) {
       Logger.warn('Anthropic API key not set, chat functionality will not work');

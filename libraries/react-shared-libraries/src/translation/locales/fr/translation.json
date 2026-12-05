@@ -1187,7 +1187,7 @@
   "plan_name_PRO": "Pro",
   "plan_name_TEAM": "Pro",
   "plan_name_ULTIMATE": "Agence",
-  "plan_limit_ai": "Vous avez utilisé tous les crédits IA de votre plan pour cette période. Passez à un plan supérieur pour en avoir plus.",
+  "plan_limit_ai": "L'IA n'est pas incluse dans votre plan.",
   "ai_credits_left": "Crédits IA : {{left}} / {{quota}}",
   "ai_credits_hint": "Chaque demande à l'IA consomme des crédits selon sa taille. Ils sont renouvelés chaque mois.",
   "view_ai": "IA",
@@ -1212,5 +1212,6 @@
   "admin_ai_col_cost": "Coût",
   "admin_ai_top": "Plus gros consommateurs ce mois-ci (identifiant d'organisation)",
   "admin_ai_requests": "demandes",
-  "admin_clients_col_ai": "IA ce mois-ci"
+  "admin_clients_col_ai": "IA ce mois-ci",
+  "plan_limit_ai_credits": "Vous avez utilisé tous les crédits IA de cette période. Ils seront renouvelés à la prochaine période, ou avec un plan supérieur."
 }

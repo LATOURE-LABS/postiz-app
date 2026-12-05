@@ -47,7 +47,7 @@ export class MediaController {
   }
 
   @Post('/generate-video')
-  @CheckPolicies([AuthorizationActions.Create, Sections.AI])
+  @CheckPolicies([AuthorizationActions.Create, Sections.AI_CREDITS])
   generateVideo(
     @GetOrgFromRequest() org: Organization,
     @Body() body: VideoDto
@@ -57,7 +57,7 @@ export class MediaController {
   }
 
   @Post('/generate-image')
-  @CheckPolicies([AuthorizationActions.Create, Sections.AI])
+  @CheckPolicies([AuthorizationActions.Create, Sections.AI_CREDITS])
   async generateImage(
     @GetOrgFromRequest() org: Organization,
     @Req() req: Request,
@@ -100,7 +100,7 @@ export class MediaController {
   }
 
   @Post('/generate-image-with-prompt')
-  @CheckPolicies([AuthorizationActions.Create, Sections.AI])
+  @CheckPolicies([AuthorizationActions.Create, Sections.AI_CREDITS])
   async generateImageFromText(
     @GetOrgFromRequest() org: Organization,
     @Req() req: Request,

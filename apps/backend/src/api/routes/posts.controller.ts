@@ -10,6 +10,7 @@ import {
   Query,
   Res,
 } from '@nestjs/common';
+import { generationError } from '@gitroom/nestjs-libraries/openai/generation.error';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { Organization, User } from '@prisma/client';
@@ -269,7 +270,7 @@ export class PostsController {
   @Post('/generator')
   @CheckPolicies(
     [AuthorizationActions.Create, Sections.POSTS_PER_MONTH],
-    [AuthorizationActions.Create, Sections.AI]
+    [AuthorizationActions.Create, Sections.AI_CREDITS]
   )
   async generatePosts(
     @GetOrgFromRequest() org: Organization,
@@ -287,9 +288,12 @@ export class PostsController {
       // client can stop and show the message rather than hang on a truncated
       // stream. HttpExceptions carry a curated, user-facing message (e.g. the
       // AI safety rejection); anything else gets a generic message.
+      // the AI client's refusal once credits are used (a 402) is told as such
       const message =
         err instanceof HttpException
           ? err.message
+          : (err as any)?.status === 402
+          ? generationError(err).message
           : 'Something went wrong while generating your posts, please try again.';
       res.write(JSON.stringify({ name: 'error', error: true, message }) + '\n');
     }
@@ -318,7 +322,7 @@ export class PostsController {
   }
 
   @Post('/separate-posts')
-  @CheckPolicies([AuthorizationActions.Create, Sections.AI])
+  @CheckPolicies([AuthorizationActions.Create, Sections.AI_CREDITS])
   async separatePosts(
     @GetOrgFromRequest() org: Organization,
     @Body() body: { content: string; len: number }

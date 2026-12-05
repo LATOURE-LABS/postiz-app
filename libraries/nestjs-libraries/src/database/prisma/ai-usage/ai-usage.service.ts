@@ -7,6 +7,7 @@ import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/o
 import {
   arePlansEnforced,
   isInTrial,
+  trialDays,
 } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
 import { AiSettingsDto } from '@gitroom/nestjs-libraries/dtos/admin/ai-settings.dto';
 
@@ -99,8 +100,19 @@ export class AiUsageService {
     return value;
   }
 
+  // a dated or suffixed id (claude-sonnet-5-5-...) is priced as its model
+  private priceOf(model: string) {
+    const id = Object.keys(AI_MODELS)
+      .sort((a, b) => b.length - a.length)
+      .find((key) => model === key || model?.startsWith(key + '-'));
+    if (!id) {
+      Logger.warn(`No price for the AI model ${model}`, 'AiUsageService');
+    }
+    return AI_MODELS[id || 'claude-sonnet-5-5'];
+  }
+
   costOfTokens(usage: AiTokenUsage) {
-    const price = AI_MODELS[usage.model] || AI_MODELS['claude-sonnet-5-5'];
+    const price = this.priceOf(usage.model);
     const prompt =
       usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
     const factor =
@@ -199,8 +211,19 @@ export class AiUsageService {
       : await this._organizationService.getOrgById(organizationId);
     const trial = !subscription && isInTrial(org);
 
-    const periodStart =
-      trial && org?.createdAt ? org.createdAt : monthStart;
+    // a trial counts from its start (a trial given again later starts over);
+    // a plan from the start of the month, or from its activation when that
+    // is later (the trial's usage is not taken from the plan)
+    const latest = (...dates: Date[]) =>
+      new Date(Math.max(...dates.map((d) => d.getTime())));
+    const periodStart = trial
+      ? latest(
+          org!.createdAt,
+          dayjs(org!.trialEndsAt).subtract(trialDays() ?? 14, 'day').toDate()
+        )
+      : subscription
+      ? latest(monthStart, subscription.createdAt)
+      : monthStart;
     const quota = subscription
       ? this.quotaOf(settings, subscription.subscriptionTier)
       : trial

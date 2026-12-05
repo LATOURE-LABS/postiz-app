@@ -43,49 +43,74 @@ export class PermissionsService {
     };
   }
 
-  // A brand counts once an active channel is in it: brands cannot be deleted,
-  // so an emptied one must not hold a slot of the plan
-  private async brandsInUse(orgId: string) {
-    return new Set(
-      (await this._integrationService.getIntegrationsList(orgId))
-        .filter((f) => !f.disabled && f.customerId)
-        .map((f) => f.customerId as string)
-    );
+  // The active channels of one network: a plan of N brands takes N of each
+  private sameNetwork(
+    channels: { disabled: boolean; refreshNeeded: boolean; providerIdentifier: string }[],
+    provider: string
+  ) {
+    return channels.filter(
+      (f) => !f.disabled && !f.refreshNeeded && f.providerIdentifier === provider
+    ).length;
   }
 
-  // Whether a channel can be moved into the brand named `customerName`: one
-  // already in use always can, a new one only while the plan has brands left
-  async canUseBrand(orgId: string, customerName: string) {
-    if (!customerName) {
+  // Whether the channel `channelId` (or a new one when omitted) can go into
+  // the brand `customer` (name or id): a brand already in use always can, a
+  // new one only while the plan has brands left. A brand counts once an
+  // active channel is in it (brands cannot be deleted, an emptied one must
+  // not hold a slot), the moving channel's current brand left aside.
+  async canUseBrand(orgId: string, customer: string, channelId?: string) {
+    if (!customer || !arePlansEnforced()) {
       return true;
     }
-    const inUse = await this.brandsInUse(orgId);
-    const target = (await this._integrationService.customers(orgId)).find(
-      (c) => c.name === customerName || c.id === customerName
+    const { options } = await this.getPackageOptions(orgId);
+    if (options.brands === undefined) {
+      return true;
+    }
+    const inUse = new Set(
+      (await this._integrationService.getIntegrationsList(orgId))
+        .filter((f) => !f.disabled && f.customerId && f.id !== channelId)
+        .map((f) => f.customerId as string)
     );
-    if (target && inUse.has(target.id)) {
-      return true;
-    }
+    const target = (await this._integrationService.customers(orgId)).find(
+      (c) => c.name === customer || c.id === customer
+    );
+    return (!!target && inUse.has(target.id)) || inUse.size < options.brands;
+  }
+
+  // Re-enabling a disabled channel takes a slot like connecting a new one
+  async canEnableChannel(
+    orgId: string,
+    channel: { id: string; providerIdentifier: string; customerId: string | null }
+  ) {
+    const ability = await this.check(
+      orgId,
+      new Date(),
+      'USER',
+      [[AuthorizationActions.Create, Sections.CHANNEL]],
+      undefined,
+      channel.providerIdentifier
+    );
     return (
-      await this.check(orgId, new Date(), 'USER', [
-        [AuthorizationActions.Create, Sections.BRANDS],
-      ])
-    ).can(AuthorizationActions.Create, Sections.BRANDS);
+      ability.can(AuthorizationActions.Create, Sections.CHANNEL) &&
+      (!channel.customerId ||
+        (await this.canUseBrand(orgId, channel.customerId, channel.id)))
+    );
   }
 
   // how many more channels the plan takes, counted like the CHANNEL check
-  // below; undefined when there is no limit
-  async channelsLeft(orgId: string) {
+  // below (of `provider` when given); undefined when there is no limit
+  async channelsLeft(orgId: string, provider?: string) {
     if (!arePlansEnforced()) {
       return undefined;
     }
     const { subscription, options } = await this.getPackageOptions(orgId);
-    const used = (
-      await this._integrationService.getIntegrationsList(orgId)
-    ).filter((f) => !f.refreshNeeded).length;
-    return (
-      Math.max(options.channel || 0, subscription?.totalChannels || 0) - used
-    );
+    const channels = await this._integrationService.getIntegrationsList(orgId);
+    const used = channels.filter((f) => !f.refreshNeeded).length;
+    const left =
+      Math.max(options.channel || 0, subscription?.totalChannels || 0) - used;
+    return provider && options.brands !== undefined
+      ? Math.min(left, options.brands - this.sameNetwork(channels, provider))
+      : left;
   }
 
   // `provider` is the network of a channel about to be connected: a plan of N
@@ -140,27 +165,12 @@ export class PermissionsService {
         );
         const totalChannels = channels.filter((f) => !f.refreshNeeded).length;
 
-        const sameNetwork = channels.filter(
-          (f) => !f.disabled && f.providerIdentifier === provider
-        ).length;
-
         if (
           ((options.channel && options.channel > totalChannels) ||
             (subscription?.totalChannels || 0) > totalChannels) &&
           (options.brands === undefined ||
             !provider ||
-            sameNetwork < options.brands)
-        ) {
-          can(action, section);
-          continue;
-        }
-      }
-
-      // a new brand (a customer the channels are grouped under)
-      if (section === Sections.BRANDS) {
-        if (
-          options.brands === undefined ||
-          (await this.brandsInUse(orgId)).size < options.brands
+            this.sameNetwork(channels, provider) < options.brands)
         ) {
           can(action, section);
           continue;

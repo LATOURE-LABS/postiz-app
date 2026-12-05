@@ -1,12 +1,18 @@
 import { FC, ReactNode } from 'react';
 import Link from 'next/link';
-import { cookies } from 'next/headers';
-import { cookieName } from '@gitroom/react/translation/i18n.config';
+import { cookies, headers } from 'next/headers';
+import {
+  cookieName,
+  headerName,
+} from '@gitroom/react/translation/i18n.config';
 import { legalInfo, LegalLang } from '@gitroom/frontend/components/legal/legal.info';
 
-// The language of a legal page: the visitor's language cookie, French otherwise
+// The language of a legal page: the visitor's language cookie, else the one
+// the proxy picked from the browser (headerName), French otherwise
 export const getLegalLang = async (): Promise<LegalLang> => {
-  const value = (await cookies()).get(cookieName)?.value;
+  const value =
+    (await cookies()).get(cookieName)?.value ||
+    (await headers()).get(headerName);
   return value === 'en' ? 'en' : 'fr';
 };
 

@@ -20,7 +20,6 @@ import {
   AdminExtendTrialDto,
   AdminSetPlanDto,
 } from '@gitroom/nestjs-libraries/dtos/admin/admin-clients.dto';
-import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
 import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
 import dayjs from 'dayjs';
 
@@ -32,7 +31,6 @@ export class AdminController {
     private _adminStatsService: AdminStatsService,
     private _providerAvailabilityService: ProviderAvailabilityService,
     private _adminClientsService: AdminClientsService,
-    private _subscriptionService: SubscriptionService,
     private _paymentService: PaymentService
   ) {}
 
@@ -144,29 +142,19 @@ export class AdminController {
     @Body() body: AdminSetPlanDto
   ) {
     this.assertSuperAdmin(user);
-    await this._subscriptionService.addSubscription(
+    return this._adminClientsService.setPlan(
       id,
       user.id,
       body.tier,
       this._paymentService.getDefaultProviderName('web')
     );
-    return { success: true };
   }
 
+  // Removes the plan here only: a subscription paid through a payment
+  // provider must also be cancelled there
   @Delete('/clients/:id/plan')
-  async removePlan(@GetUserFromRequest() user: User, @Param('id') id: string) {
+  removePlan(@GetUserFromRequest() user: User, @Param('id') id: string) {
     this.assertSuperAdmin(user);
-    const subscription = await this._subscriptionService.getSubscription(id);
-    if (!subscription) {
-      return { success: true };
-    }
-    if (subscription.isLifetime) {
-      throw new HttpException('A lifetime plan cannot be removed here', 400);
-    }
-    await this._subscriptionService.deleteSubscriptionByOrgId(
-      id,
-      subscription.provider
-    );
-    return { success: true };
+    return this._adminClientsService.removePlan(id);
   }
 }

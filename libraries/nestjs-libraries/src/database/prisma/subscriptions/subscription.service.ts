@@ -330,7 +330,7 @@ export class SubscriptionService {
         return {};
       }
     }
-    return this._subscriptionRepository.createOrUpdateSubscription(
+    const saved = await this._subscriptionRepository.createOrUpdateSubscription(
       provider,
       isTrailing,
       identifier,
@@ -342,6 +342,47 @@ export class SubscriptionService {
       code,
       org ? { id: org } : undefined
     );
+    await this.disableOverNetworkLimit(billing, org, customerId);
+    return saved;
+  }
+
+  // A plan of N brands takes N accounts of each network (pricing.ts): after a
+  // plan change, the channels over that are disabled, the most recently
+  // connected first. Never throws, it runs inside payment webhooks.
+  private async disableOverNetworkLimit(
+    billing: string,
+    organizationId?: string,
+    customerId?: string
+  ) {
+    try {
+      const brands = pricing[billing]?.brands;
+      const orgId =
+        organizationId ||
+        (customerId
+          ? (
+              await this._subscriptionRepository.getOrganizationByCustomerId(
+                customerId
+              )
+            )?.id
+          : undefined);
+      if (!orgId || brands === undefined) {
+        return;
+      }
+
+      const active = (await this._integrationService.getIntegrationsList(orgId))
+        .filter((f) => !f.disabled && !f.refreshNeeded)
+        .sort((a, b) => dayjs(a.createdAt).diff(dayjs(b.createdAt)));
+      const perNetwork = new Map<string, number>();
+      for (const channel of active) {
+        const count = (perNetwork.get(channel.providerIdentifier) || 0) + 1;
+        perNetwork.set(channel.providerIdentifier, count);
+        if (count > brands) {
+          await this._integrationService.disableChannel(orgId, channel.id);
+        }
+      }
+    } catch (err) {
+      console.error('Error applying the network limit of the plan:', err);
+    }
   }
 
   async createOrUpdateSubscriptionByOrg(
@@ -375,7 +416,7 @@ export class SubscriptionService {
       return {};
     }
 
-    return this._subscriptionRepository.createOrUpdateSubscription(
+    const saved = await this._subscriptionRepository.createOrUpdateSubscription(
       provider,
       isTrailing,
       identifier,
@@ -387,6 +428,8 @@ export class SubscriptionService {
       undefined,
       { id: organizationId }
     );
+    await this.disableOverNetworkLimit(billing, organizationId);
+    return saved;
   }
 
   getSubscriptionByIdentifier(identifier: string) {

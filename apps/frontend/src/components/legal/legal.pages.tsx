@@ -36,7 +36,7 @@ export const TermsPage: FC<{ lang: LegalLang }> = ({ lang }) =>
       </LegalSection>
       <LegalSection title="4. Essai gratuit, plans et paiement">
         <p>
-          Chaque nouvelle organisation bénéficie d'un essai gratuit de 14 jours, sans moyen de
+          Chaque nouvelle organisation bénéficie d'un essai gratuit de {legalInfo.trialDays()} jours, sans moyen de
           paiement. À la fin de l'essai, sans abonnement, le compte passe en lecture seule : vos
           données restent consultables, mais vous ne pouvez plus créer de publication ni connecter
           de compte, et les publications programmées ne sont plus publiées.
@@ -132,7 +132,7 @@ export const TermsPage: FC<{ lang: LegalLang }> = ({ lang }) =>
       </LegalSection>
       <LegalSection title="4. Free trial, plans and payment">
         <p>
-          Every new organization gets a 14-day free trial, with no payment method. When it ends
+          Every new organization gets a {legalInfo.trialDays()}-day free trial, with no payment method. When it ends
           without a subscription, the account becomes read-only: your data stays available, but
           you cannot create posts or connect accounts, and scheduled posts are no longer published.
         </p>

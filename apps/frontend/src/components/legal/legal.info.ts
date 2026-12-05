@@ -14,6 +14,8 @@ export const legalInfo = {
   // the company running the production servers, read at request time (the
   // pages render on the server): LEGAL_SERVER_HOST in the deploy .env
   serverHost: () => process.env.LEGAL_SERVER_HOST || '',
+  // the free trial of new organizations (TRIAL_DAYS of the backend)
+  trialDays: () => parseInt(process.env.TRIAL_DAYS || '', 10) || 14,
   updatedAt: '2026-12-05',
 };
 

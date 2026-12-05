@@ -92,8 +92,10 @@ export class IntegrationsController {
   }
 
   // customers are the brands plans are counted in
-  private async checkBrand(orgId: string, customer: string) {
-    if (!(await this._permissionsService.canUseBrand(orgId, customer))) {
+  private async checkBrand(orgId: string, customer: string, channelId: string) {
+    if (
+      !(await this._permissionsService.canUseBrand(orgId, customer, channelId))
+    ) {
       throw new SubscriptionException({
         section: Sections.BRANDS,
         action: AuthorizationActions.Create,
@@ -121,7 +123,7 @@ export class IntegrationsController {
     @Param('id') id: string,
     @Body() body: { group: string }
   ) {
-    await this.checkBrand(org.id, body.group);
+    await this.checkBrand(org.id, body.group, id);
     return this._integrationService.updateIntegrationGroup(
       org.id,
       id,
@@ -135,7 +137,7 @@ export class IntegrationsController {
     @Param('id') id: string,
     @Body() body: { name: string }
   ) {
-    await this.checkBrand(org.id, body.name);
+    await this.checkBrand(org.id, body.name, id);
     return this._integrationService.updateOnCustomerName(org.id, id, body.name);
   }
 
@@ -516,10 +518,22 @@ export class IntegrationsController {
   }
 
   @Post('/enable')
-  enableChannel(
+  async enableChannel(
     @GetOrgFromRequest() org: Organization,
     @Body('id') id: string
   ) {
+    const channel = (
+      await this._integrationService.getIntegrationsList(org.id)
+    ).find((f) => f.id === id);
+    if (
+      channel &&
+      !(await this._permissionsService.canEnableChannel(org.id, channel))
+    ) {
+      throw new SubscriptionException({
+        section: Sections.CHANNEL,
+        action: AuthorizationActions.Create,
+      });
+    }
     return this._integrationService.enableChannel(
       org.id,
       // @ts-ignore

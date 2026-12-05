@@ -2,6 +2,7 @@
 
 import React, { FC, useCallback, useState } from 'react';
 import useSWR from 'swr';
+import { useDebounce } from 'use-debounce';
 import dayjs from 'dayjs';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
@@ -57,7 +58,8 @@ const useClientsList = (search: string, page: number) => {
         throw new Error('Failed to load clients');
       }
       return res.json();
-    }
+    },
+    { keepPreviousData: true }
   );
 };
 
@@ -167,7 +169,7 @@ const ClientLine: FC<{ client: ClientRow; onChange: () => void }> = ({
       toaster.show(t('admin_clients_trial_extended', 'Trial extended'), 'success');
       onChange();
     },
-    [client.id, onChange]
+    [client.id, onChange, fetch, toaster, t]
   );
 
   const setPlan = useCallback(
@@ -194,7 +196,7 @@ const ClientLine: FC<{ client: ClientRow; onChange: () => void }> = ({
       toaster.show(t('admin_clients_plan_set', 'Plan activated'), 'success');
       onChange();
     },
-    [client.id, client.name, onChange]
+    [client.id, client.name, onChange, fetch, toaster, t]
   );
 
   const removePlan = useCallback(async () => {
@@ -219,7 +221,7 @@ const ClientLine: FC<{ client: ClientRow; onChange: () => void }> = ({
     }
     toaster.show(t('admin_clients_plan_removed', 'Plan removed'), 'success');
     onChange();
-  }, [client.id, client.name, onChange]);
+  }, [client.id, client.name, onChange, fetch, toaster, t]);
 
   const statusLabel: Record<ClientStatus, string> = {
     subscribed: t('admin_clients_status_subscribed', 'Subscribed'),
@@ -271,18 +273,22 @@ const ClientLine: FC<{ client: ClientRow; onChange: () => void }> = ({
               </button>
             </>
           )}
-          <select
-            className="bg-newBgColor border border-newTableBorder rounded-[4px] px-[6px] py-[4px] text-[12px]"
-            value=""
-            onChange={(e) => e.target.value && setPlan(e.target.value)}
-          >
-            <option value="">{t('admin_clients_give_plan', 'Give a plan…')}</option>
-            {offeredTiers.map((tier) => (
-              <option key={tier} value={tier}>
-                {pricing[tier].name} ({pricing[tier].brands})
+          {client.status !== 'subscribed' && (
+            <select
+              className="bg-newBgColor border border-newTableBorder rounded-[4px] px-[6px] py-[4px] text-[12px]"
+              value=""
+              onChange={(e) => e.target.value && setPlan(e.target.value)}
+            >
+              <option value="">
+                {t('admin_clients_give_plan', 'Give a plan…')}
               </option>
-            ))}
-          </select>
+              {offeredTiers.map((tier) => (
+                <option key={tier} value={tier}>
+                  {pricing[tier].name} ({pricing[tier].brands})
+                </option>
+              ))}
+            </select>
+          )}
           {client.status === 'subscribed' && (
             <button
               className="bg-red-600 text-white rounded-[4px] px-[8px] py-[4px] text-[12px]"
@@ -301,8 +307,9 @@ export const AdminClientsComponent: FC = () => {
   const user = useUser();
   const t = useT();
   const [search, setSearch] = useState('');
+  const [debouncedSearch] = useDebounce(search, 400);
   const [page, setPage] = useState(0);
-  const { data, isLoading, mutate } = useClientsList(search, page);
+  const { data, isLoading, mutate } = useClientsList(debouncedSearch, page);
   const { mutate: mutateStats } = useClientsStats();
 
   const refresh = useCallback(() => {

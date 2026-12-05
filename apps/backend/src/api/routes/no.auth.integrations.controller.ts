@@ -396,7 +396,10 @@ export class NoAuthIntegrationsController {
         ...page,
         connected: connected.has(String(page.id)),
       }));
-      const left = await this._permissionsService.channelsLeft(org.id);
+      const left = await this._permissionsService.channelsLeft(
+        org.id,
+        integration
+      );
       maxNew = left === undefined ? undefined : Math.max(1, left + 1);
     }
 

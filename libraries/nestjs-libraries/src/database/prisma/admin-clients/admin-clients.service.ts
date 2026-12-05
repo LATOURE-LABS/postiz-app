@@ -5,13 +5,17 @@ import {
   isInTrial,
   TRIAL_TIER,
 } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
+import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
 
 export type ClientStatus = 'subscribed' | 'trial' | 'trial_ended' | 'free';
 
 // The organizations of the instance, for the super admin back office
 @Injectable()
 export class AdminClientsService {
-  constructor(private _adminClientsRepository: AdminClientsRepository) {}
+  constructor(
+    private _adminClientsRepository: AdminClientsRepository,
+    private _subscriptionService: SubscriptionService
+  ) {}
 
   private status(org: {
     trialEndsAt: Date | null;
@@ -89,6 +93,47 @@ export class AdminClientsService {
       organizationId,
       from.add(days, 'day').toDate()
     );
+  }
+
+  // A plan given by hand (paid outside of the app), the same way the
+  // impersonation bar adds one. Only for an organization without a
+  // subscription: one managed by a payment provider is never overwritten
+  async setPlan(
+    organizationId: string,
+    adminUserId: string,
+    tier: string,
+    provider: string
+  ) {
+    if (await this._subscriptionService.getSubscription(organizationId)) {
+      throw new HttpException(
+        'This organization already has a plan, remove it first',
+        400
+      );
+    }
+    await this._subscriptionService.addSubscription(
+      organizationId,
+      adminUserId,
+      tier,
+      provider
+    );
+    return { success: true };
+  }
+
+  async removePlan(organizationId: string) {
+    const subscription = await this._subscriptionService.getSubscription(
+      organizationId
+    );
+    if (!subscription) {
+      return { success: true };
+    }
+    if (subscription.isLifetime) {
+      throw new HttpException('A lifetime plan cannot be removed here', 400);
+    }
+    await this._subscriptionService.deleteSubscriptionByOrgId(
+      organizationId,
+      subscription.provider
+    );
+    return { success: true };
   }
 
   async stats() {

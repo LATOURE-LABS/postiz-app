@@ -61,15 +61,29 @@ export class FeexpayClient {
       throw new HttpException('FeexPay is not configured', 400);
     }
 
-    const response = await fetch(`${baseUrl()}${path}`, {
-      method,
-      headers: {
-        Authorization: `Bearer ${process.env.FEEXPAY_API_KEY}`,
-        'Content-Type': 'application/json',
-        ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
-      },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    });
+    let response: Response;
+    try {
+      response = await fetch(`${baseUrl()}${path}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${process.env.FEEXPAY_API_KEY}`,
+          'Content-Type': 'application/json',
+          ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+        },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+        signal: AbortSignal.timeout(30000),
+      });
+    } catch (err) {
+      // DNS failure, timeout, connection reset: FeexPay could not be reached
+      console.error('feexpay_unreachable', {
+        path: path.split('/').slice(0, 5).join('/'),
+        error: (err as Error)?.message,
+      });
+      throw new HttpException(
+        { message: 'FeexPay is unreachable', code: 'FEEXPAY_UNREACHABLE' },
+        502
+      );
+    }
 
     const text = await response.text();
     let json: any = {};

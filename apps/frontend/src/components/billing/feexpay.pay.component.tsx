@@ -167,7 +167,9 @@ export const FeexpayPayComponent: FC = () => {
       const result = await response.json();
       if (!response.ok) {
         toast.show(
-          result?.message === 'Invalid phone number'
+          result?.code === 'FEEXPAY_UNREACHABLE'
+            ? t('feexpay_unreachable', 'The payment service is not answering right now. Try again in a moment.')
+            : result?.message === 'Invalid phone number'
             ? t('feexpay_invalid_phone', 'This phone number is not valid')
             : t('feexpay_pay_failed', 'The payment could not be started. Check the details and try again.'),
           'warning'

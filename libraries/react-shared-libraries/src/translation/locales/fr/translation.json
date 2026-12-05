@@ -1250,5 +1250,6 @@
   "feexpay_invalid_phone": "Ce numéro de téléphone n'est pas valide",
   "feexpay_pay_failed": "Le paiement n'a pas pu démarrer. Vérifiez les informations et réessayez.",
   "feexpay_payment_not_found": "Ce paiement n'existe pas",
-  "feexpay_back_to_plans": "Retour aux plans"
+  "feexpay_back_to_plans": "Retour aux plans",
+  "feexpay_unreachable": "Le service de paiement ne répond pas pour le moment. Réessayez dans un instant."
 }

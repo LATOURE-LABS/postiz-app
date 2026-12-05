@@ -1252,5 +1252,6 @@
   "feexpay_invalid_phone": "This phone number is not valid",
   "feexpay_pay_failed": "The payment could not be started. Check the details and try again.",
   "feexpay_payment_not_found": "This payment does not exist",
-  "feexpay_back_to_plans": "Back to plans"
+  "feexpay_back_to_plans": "Back to plans",
+  "feexpay_unreachable": "The payment service is not answering right now. Try again in a moment."
 }

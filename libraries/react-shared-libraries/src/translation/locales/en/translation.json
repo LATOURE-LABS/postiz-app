@@ -1183,5 +1183,10 @@
   "admin_clients_col_trial_end": "Trial end",
   "admin_clients_col_channels_brands": "Channels / brands",
   "admin_clients_col_created": "Signed up",
-  "admin_clients_col_actions": "Actions"
+  "admin_clients_col_actions": "Actions",
+  "plan_name_FREE": "Free",
+  "plan_name_STANDARD": "Solo",
+  "plan_name_PRO": "Pro",
+  "plan_name_TEAM": "Pro",
+  "plan_name_ULTIMATE": "Agency"
 }

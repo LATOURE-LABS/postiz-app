@@ -48,6 +48,10 @@ interface ClientsStats {
 
 const PAGE_SIZE = 20;
 
+// plan names are translated, pricing.ts holds the English ones
+const planName = (t: ReturnType<typeof useT>, tier: string) =>
+  t(`plan_name_${tier}`, pricing[tier]?.name || tier);
+
 const useClientsList = (search: string, page: number) => {
   const fetch = useFetch();
   return useSWR<ClientsList>(
@@ -114,7 +118,7 @@ const Stats: FC = () => {
               {data.subscribed}
               <span className="text-[12px] font-[400] opacity-70 ms-[8px]">
                 {data.perTier
-                  .map((p) => `${pricing[p.tier]?.name || p.tier} ${p.count}`)
+                  .map((p) => `${planName(t, p.tier)} ${p.count}`)
                   .join(' · ')}
               </span>
             </span>
@@ -177,7 +181,7 @@ const ClientLine: FC<{ client: ClientRow; onChange: () => void }> = ({
       if (
         !(await deleteDialog(
           t('admin_clients_set_plan_confirm', 'Give the {{plan}} plan to {{name}}?', {
-            plan: pricing[tier]?.name || tier,
+            plan: planName(t, tier),
             name: client.name,
           }),
           t('confirm', 'Confirm')
@@ -243,7 +247,7 @@ const ClientLine: FC<{ client: ClientRow; onChange: () => void }> = ({
           {statusLabel[client.status]}
         </span>
         <div className="text-[12px] opacity-60 mt-[4px]">
-          {pricing[client.tier]?.name || client.tier}
+          {planName(t, client.tier)}
         </div>
       </td>
       <td className="px-[12px] py-[10px] whitespace-nowrap">
@@ -284,7 +288,7 @@ const ClientLine: FC<{ client: ClientRow; onChange: () => void }> = ({
               </option>
               {offeredTiers.map((tier) => (
                 <option key={tier} value={tier}>
-                  {pricing[tier].name} ({pricing[tier].brands})
+                  {planName(t, tier)} ({pricing[tier].brands})
                 </option>
               ))}
             </select>

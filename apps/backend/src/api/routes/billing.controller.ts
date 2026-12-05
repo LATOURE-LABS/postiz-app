@@ -29,6 +29,7 @@ import {
   Sections,
 } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
 import dayjs from 'dayjs';
+import { externalCheckoutUrl } from '@gitroom/nestjs-libraries/services/payment/external/external.billing';
 
 @ApiTags('Billing')
 @Controller('/billing')
@@ -52,6 +53,28 @@ export class BillingController {
       user.id
     );
     return !!other;
+  }
+
+  // Where the billing page sends the customer when an external billing
+  // service is set up (EXTERNAL_BILLING_URL): a short-lived signed link.
+  // { url: null } when billing is handled in the app.
+  @Get('/external-checkout')
+  @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
+  async externalCheckout(
+    @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
+    @Query('plan') plan?: string,
+    @Query('period') period?: string
+  ) {
+    return {
+      url: externalCheckoutUrl(
+        { org: org.id, user: user.id, email: user.email, name: user.name },
+        {
+          tier: ['STANDARD', 'PRO', 'TEAM', 'ULTIMATE'].includes(plan || '') ? plan : undefined,
+          period: ['MONTHLY', 'YEARLY'].includes(period || '') ? period : undefined,
+        }
+      ),
+    };
   }
 
   @Get('/check/:id')

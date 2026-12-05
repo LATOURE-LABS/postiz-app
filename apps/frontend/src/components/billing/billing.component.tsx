@@ -10,15 +10,26 @@ export const BillingComponent = () => {
   const load = useCallback(async (path: string) => {
     return await (await fetch(path)).json();
   }, []);
-  const { isLoading: isLoadingTier, data: tiers } = useSWR(
-    '/user/subscription/tiers',
+  // billing handled by an external service (EXTERNAL_BILLING_URL): the page
+  // only sends the customer there, with a signed link
+  const { isLoading: isLoadingExternal, data: external } = useSWR<{
+    url: string | null;
+  }>('/billing/external-checkout', load, { revalidateOnFocus: false });
+  const inApp = !isLoadingExternal && !external?.url;
+  useEffect(() => {
+    if (external?.url) {
+      window.location.replace(external.url);
+    }
+  }, [external?.url]);
+  const { isLoading: isLoadingTier } = useSWR(
+    inApp ? '/user/subscription/tiers' : null,
     load
   );
   const { isLoading: isLoadingSubscription, data: subscription } = useSWR(
-    '/user/subscription',
+    inApp ? '/user/subscription' : null,
     load
   );
-  if (isLoadingSubscription || isLoadingTier) {
+  if (!inApp || isLoadingSubscription || isLoadingTier) {
     return <LoadingComponent />;
   }
   return <MainBillingComponent sub={subscription?.subscription} />;

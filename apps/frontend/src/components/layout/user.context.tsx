@@ -19,6 +19,8 @@ export const UserContext = createContext<
       allowTrial: boolean;
       isTrailing: boolean;
       trialEndsAt: string | null;
+      // end of the paid period of a prepaid plan (FeexPay)
+      paidUntil: string | null;
       streakSince: string | null;
     })
 >(undefined);

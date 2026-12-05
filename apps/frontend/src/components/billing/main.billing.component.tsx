@@ -10,7 +10,12 @@ import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import clsx from 'clsx';
 import { capitalize } from 'lodash';
-import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import {
+  pricing,
+  PLAN_CURRENCY,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import { graceEndsAt } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/prepaid';
+import dayjs from 'dayjs';
 import { FAQComponent } from '@gitroom/frontend/components/billing/faq.component';
 import { useBillingFeatures } from '@gitroom/frontend/components/billing/first.billing.component';
 import { BillingHistory } from '@gitroom/frontend/components/billing/billing.history.component';
@@ -33,6 +38,10 @@ import { useLinkedInClickId } from '@gitroom/frontend/components/layout/linkedin
 import { LogoutComponent } from '@gitroom/frontend/components/layout/logout.component';
 import useCookie from 'react-use-cookie';
 import { usePaymentAction } from '@gitroom/frontend/components/billing/use.payment.action';
+
+// Providers without subscriptions (FeexPay): every payment buys a month or a
+// year, so there is nothing to cancel and the current plan is renewed by paying
+export const PREPAID_PROVIDERS = ['feexpay'];
 
 type SubscriptionWithPlatform = Subscription & {
   platform?: 'web' | 'mobile';
@@ -273,7 +282,9 @@ const PlanCard: FC<{
         />
       ))}
       <div className="flex items-center justify-between gap-[8px] min-h-[26px]">
-        <div className="text-[18px] font-[600]">{capitalize(name)}</div>
+        <div className="text-[18px] font-[600]">
+          {t(`plan_name_${name}`, pricing[name]?.name || capitalize(name))}
+        </div>
         {current && (
           <div className="flex items-center gap-[6px] h-[26px] px-[10px] rounded-full bg-white/15 text-[12px] font-[600] uppercase whitespace-nowrap">
             <span className="w-[6px] h-[6px] rounded-full bg-[#32D583]" />
@@ -282,8 +293,15 @@ const PlanCard: FC<{
         )}
       </div>
       <div className="flex items-baseline gap-[6px]">
-        <div className="text-[40px] leading-[48px] font-[600] tracking-tight">
-          ${price}
+        <div className="text-[40px] leading-[48px] font-[600] tracking-tight whitespace-nowrap">
+          {PLAN_CURRENCY === 'XOF' ? (
+            <>
+              {new Intl.NumberFormat('fr-FR').format(price)}
+              <span className="text-[18px] ms-[6px]">FCFA</span>
+            </>
+          ) : (
+            `${price}`
+          )}
         </div>
         <div
           className={clsx(
@@ -423,8 +441,10 @@ const Accept: FC<{ resolve: (res: boolean) => void }> = ({ resolve }) => {
 };
 export const MainBillingComponent: FC<{
   sub?: SubscriptionWithPlatform;
+  billingProvider?: string;
 }> = (props) => {
-  const { sub } = props;
+  const { sub, billingProvider } = props;
+  const prepaid = PREPAID_PROVIDERS.includes(billingProvider || '');
   const { isGeneral } = useVariables();
   const { mutate } = useSWRConfig();
   const fetch = useFetch();
@@ -780,9 +800,23 @@ export const MainBillingComponent: FC<{
   const yearly = monthlyOrYearly === 'on';
   const tiers = Object.keys(pricing);
   const currentTier = subscription?.subscriptionTier || 'FREE';
-  const plans = tiers.filter((name) => !isGeneral || name !== 'FREE');
+  const plans = tiers.filter(
+    (name) => (!isGeneral && !prepaid) || name !== 'FREE'
+  );
 
   const planAction = (name: string): PlanAction => {
+    if (prepaid) {
+      return {
+        label:
+          currentPackage === name
+            ? t('prepaid_renew', 'Renew')
+            : !subscription
+            ? t('billing_purchase', 'Purchase')
+            : t('prepaid_choose_plan', 'Choose this plan'),
+        onClick: moveToCheckout(name as 'STANDARD' | 'PRO'),
+        variant: 'primary',
+      };
+    }
     if (currentPackage === name && subscription?.cancelAt) {
       return {
         label: t('reactivate_subscription', 'Reactivate subscription'),
@@ -875,7 +909,10 @@ export const MainBillingComponent: FC<{
           </div>
         </div>
       </div>
-      {subscription?.cancelAt && isGeneral && (
+      {prepaid && subscription?.cancelAt && (
+        <PaidUntil paidUntil={subscription.cancelAt} />
+      )}
+      {!prepaid && subscription?.cancelAt && isGeneral && (
         <div className="flex items-center gap-[12px] rounded-[12px] border border-[#FFAC30]/30 bg-[#FFAC30]/10 px-[16px] py-[12px] text-[14px]">
           <div className="w-[8px] h-[8px] rounded-full bg-[#FFAC30] shrink-0" />
           <div>
@@ -921,6 +958,7 @@ export const MainBillingComponent: FC<{
               loading={loading && clicked === name}
               disabled={!!action.disabled || loading}
               note={
+                !prepaid &&
                 !!subscription &&
                 currentPackage !== name &&
                 name !== 'FREE' && (
@@ -940,7 +978,7 @@ export const MainBillingComponent: FC<{
           canceled={!!subscription.cancelAt}
         />
       )}
-      {!!subscription?.id && (
+      {!!subscription?.id && !prepaid && (
         <div className="flex items-center gap-[16px] rounded-[12px] border border-newTableBorder bg-newBgColorInner shadow-previewShadow px-[24px] py-[20px] mobile:flex-col mobile:items-stretch mobile:p-[16px]">
           <div className="w-[48px] h-[48px] rounded-full bg-[#0297b2]/10 text-[#0297b2] flex items-center justify-center shrink-0 mobile:hidden">
             <svg
@@ -1015,6 +1053,47 @@ export const MainBillingComponent: FC<{
       <FAQComponent />
       <div className="flex justify-center mt-[20px]">
         <LogoutComponent />
+      </div>
+    </div>
+  );
+};
+
+// A prepaid plan: paid until a date, kept GRACE_DAYS more, then read-only
+const PaidUntil: FC<{ paidUntil: Date | string }> = ({ paidUntil }) => {
+  const t = useT();
+  const ended = dayjs(paidUntil).isBefore(dayjs());
+  return (
+    <div
+      className={clsx(
+        'flex items-center gap-[12px] rounded-[12px] border px-[16px] py-[12px] text-[14px]',
+        ended
+          ? 'border-red-600/30 bg-red-600/10'
+          : 'border-[#32D583]/30 bg-[#32D583]/10'
+      )}
+    >
+      <div
+        className={clsx(
+          'w-[8px] h-[8px] rounded-full shrink-0',
+          ended ? 'bg-red-600' : 'bg-[#32D583]'
+        )}
+      />
+      <div>
+        {ended
+          ? t(
+              'prepaid_expired',
+              'Your subscription ended on {{date}}. Without renewal, your account becomes read-only on {{suspended}}.',
+              {
+                date: dayjs(paidUntil).format('DD/MM/YYYY'),
+                suspended: dayjs(graceEndsAt(new Date(paidUntil))).format(
+                  'DD/MM/YYYY'
+                ),
+              }
+            )
+          : t(
+              'prepaid_paid_until',
+              'Your subscription is paid until {{date}}. It does not renew by itself: renew it before that date, by Mobile Money or card.',
+              { date: dayjs(paidUntil).format('DD/MM/YYYY') }
+            )}
       </div>
     </div>
   );

@@ -105,14 +105,6 @@ export class BillingPaymentsRepository {
     });
   }
 
-  // The payment that set the current end of the paid period
-  latestSuccessful(organizationId: string, provider: string) {
-    return this._payment.model.billingPayment.findFirst({
-      where: { organizationId, provider, status: 'SUCCESSFUL' },
-      orderBy: { periodEnd: 'desc' },
-    });
-  }
-
   setRemindersSent(id: string, remindersSent: string[]) {
     return this._payment.model.billingPayment.update({
       where: { id },
@@ -136,6 +128,8 @@ export class BillingPaymentsRepository {
         subscriptionTier: true,
         period: true,
         cancelAt: true,
+        // the id of the payment that set cancelAt (FeexpayProvider)
+        identifier: true,
       },
       take: 1000,
     });

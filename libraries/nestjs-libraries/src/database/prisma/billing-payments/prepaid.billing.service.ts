@@ -63,13 +63,15 @@ export class PrepaidBillingService {
     for (const subscription of ending) {
       try {
         const paidUntil = subscription.cancelAt!;
-        // the reminders are stored on the payment that set this end date
-        const payment = await this._payments.latestSuccessful(
-          subscription.organizationId,
-          FEEXPAY_PROVIDER
-        );
+        // the reminders are stored on the payment that set this end date:
+        // the subscription's identifier (not the payment ending last, an
+        // older yearly payment can end after a newer monthly one)
+        const payment = subscription.identifier
+          ? await this._payments.getById(subscription.identifier)
+          : null;
         if (
           !payment?.periodEnd ||
+          payment.organizationId !== subscription.organizationId ||
           !dayjs(payment.periodEnd).isSame(paidUntil, 'second')
         ) {
           continue;

@@ -316,9 +316,15 @@ export class FeexpayProvider extends PaymentProviderAbstract {
     return this.applyStatus(payment, status, remote?.reason);
   }
 
+  // For the payment page: when FeexPay cannot be reached the payment is
+  // shown as it is (still pending), the next poll tries again
   async refresh(organizationId: string, paymentId: string) {
     const payment = await this.getPayment(organizationId, paymentId);
-    return this.view(await this.refreshPayment(payment));
+    try {
+      return this.view(await this.refreshPayment(payment));
+    } catch (err) {
+      return this.view(payment);
+    }
   }
 
   private async applyStatus(
@@ -513,7 +519,8 @@ export class FeexpayProvider extends PaymentProviderAbstract {
       (['month', 'year'] as const).map((recurring) => [
         recurring,
         Object.values(pricing)
-          .filter((plan) => plan.current !== 'FREE')
+          // TEAM is kept in pricing.ts as an alias of PRO
+          .filter((plan) => plan.current !== 'FREE' && plan.current !== 'TEAM')
           .map((plan) => ({
             name: plan.name || plan.current,
             recurring,

@@ -69,6 +69,9 @@ export class OrganizationRepository {
             subscriptionTier: true,
             totalChannels: true,
             isLifetime: true,
+            // prepaid plans (FeexPay): the end of the paid period
+            provider: true,
+            cancelAt: true,
           },
         },
       },
@@ -130,6 +133,9 @@ export class OrganizationRepository {
                 subscriptionTier: true,
                 totalChannels: true,
                 isLifetime: true,
+                // prepaid plans (FeexPay): the end of the paid period
+                provider: true,
+                cancelAt: true,
               },
             },
           },
@@ -275,6 +281,9 @@ export class OrganizationRepository {
             subscriptionTier: true,
             totalChannels: true,
             isLifetime: true,
+            // prepaid plans (FeexPay): the end of the paid period
+            provider: true,
+            cancelAt: true,
             createdAt: true,
           },
         },
@@ -301,6 +310,9 @@ export class OrganizationRepository {
             subscriptionTier: true,
             totalChannels: true,
             isLifetime: true,
+            // prepaid plans (FeexPay): the end of the paid period
+            provider: true,
+            cancelAt: true,
             createdAt: true,
           },
         },

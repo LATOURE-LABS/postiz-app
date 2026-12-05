@@ -1355,6 +1355,21 @@ const ViewClients = () => {
   );
 };
 
+const ViewAi = () => {
+  const t = useT();
+  const handleClick = useCallback(() => {
+    window.location.href = '/admin/ai';
+  }, []);
+  return (
+    <div
+      className="px-[10px] rounded-[4px] bg-green-700 text-white cursor-pointer whitespace-nowrap"
+      onClick={handleClick}
+    >
+      {t('view_ai', 'AI')}
+    </div>
+  );
+};
+
 const ImportDebugPost = () => {
   const { openModal } = useModals();
   const t = useT();
@@ -1647,6 +1662,7 @@ export const Impersonate = () => {
                 <ViewStats />
                 <ViewNetworks />
                 <ViewClients />
+                <ViewAi />
               </div>
             )}
           </div>

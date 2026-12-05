@@ -6,6 +6,7 @@ import {
   TRIAL_TIER,
 } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
 import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
+import { AiUsageService } from '@gitroom/nestjs-libraries/database/prisma/ai-usage/ai-usage.service';
 
 export type ClientStatus = 'subscribed' | 'trial' | 'trial_ended' | 'free';
 
@@ -14,7 +15,8 @@ export type ClientStatus = 'subscribed' | 'trial' | 'trial_ended' | 'free';
 export class AdminClientsService {
   constructor(
     private _adminClientsRepository: AdminClientsRepository,
-    private _subscriptionService: SubscriptionService
+    private _subscriptionService: SubscriptionService,
+    private _aiUsageService: AiUsageService
   ) {}
 
   private status(org: {
@@ -38,9 +40,11 @@ export class AdminClientsService {
       take
     );
 
-    const channels = await this._adminClientsRepository.activeChannels(
-      organizations.map((o) => o.id)
-    );
+    const ids = organizations.map((o) => o.id);
+    const [channels, aiCost] = await Promise.all([
+      this._adminClientsRepository.activeChannels(ids),
+      this._aiUsageService.monthlyCostOf(ids),
+    ]);
 
     return {
       total,
@@ -74,6 +78,8 @@ export class AdminClientsService {
           channels: own.length,
           brands: new Set(own.filter((c) => c.customerId).map((c) => c.customerId))
             .size,
+          // real AI spend of this month, in USD
+          aiCostUsd: aiCost.get(org.id) || 0,
         };
       }),
     };

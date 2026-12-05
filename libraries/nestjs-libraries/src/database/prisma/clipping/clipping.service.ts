@@ -15,6 +15,7 @@ import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/o
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
+import { AiClientService } from '@gitroom/nestjs-libraries/ai/ai.client.service';
 import { OpenaiService } from '@gitroom/nestjs-libraries/openai/openai.service';
 import { DeepgramService } from '@gitroom/nestjs-libraries/deepgram/deepgram.service';
 import { organizationId } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
@@ -77,7 +78,8 @@ export class ClippingService {
     private _mediaService: MediaService,
     private _openAi: OpenaiService,
     private _deepgram: DeepgramService,
-    private _temporalService: TemporalService
+    private _temporalService: TemporalService,
+    private _aiClientService: AiClientService
   ) {}
 
   // Every intermediate file is a flat key, because removeFile only keeps the
@@ -578,11 +580,17 @@ export class ClippingService {
       throw new ClippingStop('No speech was found in this video.');
     }
 
-    const picked = await this._openAi.pickClips(
-      clipping.title || '',
-      language,
-      segments,
-      clipping.maxClips
+    // a job: the organization of the AI request is given here
+    const picked = await this._aiClientService.run(
+      clipping.organizationId,
+      'clipping',
+      () =>
+        this._openAi.pickClips(
+          clipping.title || '',
+          language,
+          segments,
+          clipping.maxClips
+        )
     );
 
     const clips = picked

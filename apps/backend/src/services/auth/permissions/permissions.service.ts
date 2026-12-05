@@ -6,6 +6,7 @@ import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/po
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import dayjs from 'dayjs';
 import { WebhooksService } from '@gitroom/nestjs-libraries/database/prisma/webhooks/webhooks.service';
+import { AiUsageService } from '@gitroom/nestjs-libraries/database/prisma/ai-usage/ai-usage.service';
 import { AuthorizationActions, Sections } from './permission.exception.class';
 import {
   arePlansEnforced,
@@ -20,7 +21,8 @@ export class PermissionsService {
     private _subscriptionService: SubscriptionService,
     private _postsService: PostsService,
     private _integrationService: IntegrationService,
-    private _webhooksService: WebhooksService
+    private _webhooksService: WebhooksService,
+    private _aiUsageService: AiUsageService
   ) {}
   async getPackageOptions(orgId: string) {
     const subscription =
@@ -234,7 +236,12 @@ export class PermissionsService {
         continue;
       }
 
-      if (section === Sections.AI && options.ai) {
+      // AI: in the plan, and credits left this period (AiUsageService)
+      if (
+        section === Sections.AI &&
+        options.ai &&
+        (await this._aiUsageService.hasCredits(orgId))
+      ) {
         can(action, section);
         continue;
       }

@@ -46,6 +46,11 @@ const getErrorMessage = (error: {
         default:
           return 'You have reached the maximum number of channels for your subscription (one account per network for each brand of your plan). Please upgrade your subscription to add more channels.';
       }
+    case Sections.AI:
+      switch (error.action) {
+        default:
+          return 'You have used all the AI credits of your plan for this period. Please upgrade your subscription to get more.';
+      }
     case Sections.BRANDS:
       switch (error.action) {
         default:

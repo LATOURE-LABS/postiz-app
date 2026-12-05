@@ -29,6 +29,7 @@ interface ClientRow {
   subscription: { period: string; provider: string; createdAt: string } | null;
   channels: number;
   brands: number;
+  aiCostUsd: number;
 }
 
 interface ClientsList {
@@ -257,6 +258,9 @@ const ClientLine: FC<{ client: ClientRow; onChange: () => void }> = ({
         {client.channels} / {client.brands}
       </td>
       <td className="px-[12px] py-[10px] whitespace-nowrap">
+        ${client.aiCostUsd.toFixed(2)}
+      </td>
+      <td className="px-[12px] py-[10px] whitespace-nowrap">
         {dayjs(client.createdAt).format('DD/MM/YYYY')}
       </td>
       <td className="px-[12px] py-[10px]">
@@ -364,6 +368,9 @@ export const AdminClientsComponent: FC = () => {
                 </th>
                 <th className="px-[12px] py-[8px] text-start">
                   {t('admin_clients_col_channels_brands', 'Channels / brands')}
+                </th>
+                <th className="px-[12px] py-[8px] text-start">
+                  {t('admin_clients_col_ai', 'AI this month')}
                 </th>
                 <th className="px-[12px] py-[8px] text-start">
                   {t('admin_clients_col_created', 'Signed up')}

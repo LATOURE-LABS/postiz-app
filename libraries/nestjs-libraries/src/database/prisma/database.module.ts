@@ -64,6 +64,9 @@ import { ProviderAvailabilityRepository } from '@gitroom/nestjs-libraries/databa
 import { ProviderAvailabilityService } from '@gitroom/nestjs-libraries/database/prisma/provider-availability/provider-availability.service';
 import { AdminClientsRepository } from '@gitroom/nestjs-libraries/database/prisma/admin-clients/admin-clients.repository';
 import { AdminClientsService } from '@gitroom/nestjs-libraries/database/prisma/admin-clients/admin-clients.service';
+import { AiUsageRepository } from '@gitroom/nestjs-libraries/database/prisma/ai-usage/ai-usage.repository';
+import { AiUsageService } from '@gitroom/nestjs-libraries/database/prisma/ai-usage/ai-usage.service';
+import { AiClientService } from '@gitroom/nestjs-libraries/ai/ai.client.service';
 
 @Global()
 @Module({
@@ -106,6 +109,9 @@ import { AdminClientsService } from '@gitroom/nestjs-libraries/database/prisma/a
     RefreshIntegrationService,
     ExtractContentService,
     OpenaiService,
+    AiUsageRepository,
+    AiUsageService,
+    AiClientService,
     DeepgramService,
     ClippingService,
     ClippingRepository,

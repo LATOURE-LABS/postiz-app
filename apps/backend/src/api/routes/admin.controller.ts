@@ -21,6 +21,11 @@ import {
   AdminSetPlanDto,
 } from '@gitroom/nestjs-libraries/dtos/admin/admin-clients.dto';
 import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
+import {
+  AI_MODELS,
+  AiUsageService,
+} from '@gitroom/nestjs-libraries/database/prisma/ai-usage/ai-usage.service';
+import { AiSettingsDto } from '@gitroom/nestjs-libraries/dtos/admin/ai-settings.dto';
 import dayjs from 'dayjs';
 
 @ApiTags('Admin')
@@ -31,7 +36,8 @@ export class AdminController {
     private _adminStatsService: AdminStatsService,
     private _providerAvailabilityService: ProviderAvailabilityService,
     private _adminClientsService: AdminClientsService,
-    private _paymentService: PaymentService
+    private _paymentService: PaymentService,
+    private _aiUsageService: AiUsageService
   ) {}
 
   private assertSuperAdmin(user: User) {
@@ -156,5 +162,27 @@ export class AdminController {
   removePlan(@GetUserFromRequest() user: User, @Param('id') id: string) {
     this.assertSuperAdmin(user);
     return this._adminClientsService.removePlan(id);
+  }
+  // The AI settings (model, credits) and this month's AI spend
+  @Get('/ai')
+  async aiSettings(@GetUserFromRequest() user: User) {
+    this.assertSuperAdmin(user);
+    return {
+      settings: await this._aiUsageService.settings(),
+      models: Object.entries(AI_MODELS).map(([id, model]) => ({
+        id,
+        ...model,
+      })),
+      report: await this._aiUsageService.monthlyReport(),
+    };
+  }
+
+  @Put('/ai')
+  updateAiSettings(
+    @GetUserFromRequest() user: User,
+    @Body() body: AiSettingsDto
+  ) {
+    this.assertSuperAdmin(user);
+    return this._aiUsageService.updateSettings(body);
   }
 }

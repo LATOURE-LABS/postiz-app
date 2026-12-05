@@ -48,6 +48,7 @@ model Organization {
   webhooks            Webhooks[]
   oauthApp            OAuthApp[]
   oauthAuthorizations OAuthAuthorization[]
+  aiUsage             AiUsage[]
 
   @@index([apiKey])
   @@index([streakSince])
@@ -1949,4 +1950,43 @@ model ProviderAvailability {
   enabled    Boolean  @default(false)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+}
+
+// One row ("default"): the AI settings a super admin edits in /admin/ai
+model AiSettings {
+  id               String   @id @default("default")
+  // Claude model of every text feature
+  model            String   @default("claude-sonnet-5-5")
+  // what one credit is worth in real cost, calibrated on a generated post
+  usdPerCredit     Float    @default(0.015)
+  // monthly credits of each plan, and of the whole trial
+  creditsStandard  Int      @default(100)
+  creditsPro       Int      @default(300)
+  creditsUltimate  Int      @default(800)
+  creditsTrial     Int      @default(50)
+  // real cost of one generated image (OpenAI)
+  imageCostUsd     Float    @default(0.05)
+  updatedAt        DateTime @updatedAt
+}
+
+// One AI request and its real cost, the credits of an organization are
+// counted from these
+model AiUsage {
+  id               String       @id @default(uuid())
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id])
+  feature          String
+  provider         String
+  model            String
+  inputTokens      Int          @default(0)
+  outputTokens     Int          @default(0)
+  cacheReadTokens  Int          @default(0)
+  cacheWriteTokens Int          @default(0)
+  webSearches      Int          @default(0)
+  images           Int          @default(0)
+  costUsd          Float
+  createdAt        DateTime     @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([createdAt])
 }

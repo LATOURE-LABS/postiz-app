@@ -1,3 +1,4 @@
+import { brandName } from '@gitroom/helpers/utils/brand';
 import {
   AnalyticsBreakdown,
   AnalyticsData,
@@ -137,7 +138,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       return {
         type: 'refresh-token' as const,
         value:
-          'Postiz is not authorized to publish as this page, please reconnect the channel',
+          `${brandName()} is not authorized to publish as this page, please reconnect the channel`,
       };
     }
 

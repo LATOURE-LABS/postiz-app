@@ -1,3 +1,4 @@
+import { brandName } from '@gitroom/helpers/utils/brand';
 import {
   AuthTokenDetails,
   PostDetails,
@@ -413,7 +414,7 @@ export class DiscordProvider extends SocialAbstract implements SocialProvider {
     if (body.includes('401: Unauthorized')) {
       return {
         type: 'bad-body',
-        value: 'Discord rejected the Postiz bot token, reconnecting will not help',
+        value: `Discord rejected the ${brandName()} bot token, reconnecting will not help`,
       };
     }
 

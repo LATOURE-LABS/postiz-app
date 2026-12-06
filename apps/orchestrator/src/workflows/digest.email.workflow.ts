@@ -1,3 +1,4 @@
+import { brandName } from '@gitroom/helpers/utils/brand';
 import {
   condition,
   continueAsNew,
@@ -57,7 +58,7 @@ export async function digestEmailWorkflow({
         user.user.email,
         toSend.length === 1
           ? toSend[0].title
-          : `[Postiz] Your latest notifications`,
+          : `[${brandName()}] Your latest notifications`,
         toSend.map((p) => p.message).join('<br/>'),
         'bottom'
       );

@@ -26,6 +26,7 @@ import {
   McpClient,
   mcpClients,
   mcpConnectorUrls,
+  upstreamResources,
 } from '@gitroom/frontend/components/public-api/public.component';
 import { McpClientIcon } from '@gitroom/frontend/components/public-api/mcp.client.icons';
 
@@ -307,7 +308,8 @@ const OnboardingStep2: FC<{ onBack: () => void; onNext: () => void }> = ({
   const apiKey = user?.publicApi || '';
   const available = !!apiKey && !!user?.tier?.public_api;
   // the official connectors work for self-hosted installs too
-  const officialConnectors = billingEnabled || isSelfHosted;
+  const upstream = upstreamResources(brandName);
+  const officialConnectors = upstream && (billingEnabled || isSelfHosted);
 
   const { config, hint } =
     agent === apiTab
@@ -391,27 +393,29 @@ const OnboardingStep2: FC<{ onBack: () => void; onNext: () => void }> = ({
 
   const apiSection = (
     <>
-      <div className="bg-newBgColorInnerInner rounded-[12px] border border-newBorder px-[20px] py-[14px] flex items-center justify-between gap-[12px]">
-        <div>
-          <div className="text-[15px] font-[600]">
-            {t('documentation', 'Documentation')}
+      {upstream && (
+        <div className="bg-newBgColorInnerInner rounded-[12px] border border-newBorder px-[20px] py-[14px] flex items-center justify-between gap-[12px]">
+          <div>
+            <div className="text-[15px] font-[600]">
+              {t('documentation', 'Documentation')}
+            </div>
+            <div className="text-[13px] text-customColor18 mt-[2px]">
+              {t(
+                'api_onboarding_description',
+                'Use the {{brand}} API from your own code, n8n or any other automation'
+              )}
+            </div>
           </div>
-          <div className="text-[13px] text-customColor18 mt-[2px]">
-            {t(
-              'api_onboarding_description',
-              'Use the {{brand}} API from your own code, n8n or any other automation'
-            )}
-          </div>
+          <a
+            className="cursor-pointer px-[24px] h-[44px] bg-[#612BD3] hover:bg-[#5520CB] text-white transition-colors rounded-[8px] text-[14px] font-[600] flex items-center gap-[8px] shrink-0"
+            href="https://docs.postiz.com/public-api/introduction"
+            target="_blank"
+          >
+            <McpClientIcon client={apiTab} size={18} />
+            {t('read_the_api_docs', 'Read the API docs')}
+          </a>
         </div>
-        <a
-          className="cursor-pointer px-[24px] h-[44px] bg-[#612BD3] hover:bg-[#5520CB] text-white transition-colors rounded-[8px] text-[14px] font-[600] flex items-center gap-[8px] shrink-0"
-          href="https://docs.postiz.com/public-api/introduction"
-          target="_blank"
-        >
-          <McpClientIcon client={apiTab} size={18} />
-          {t('read_the_api_docs', 'Read the API docs')}
-        </a>
-      </div>
+      )}
       <div className="bg-newBgColorInnerInner rounded-[12px] border border-newBorder overflow-hidden">
         <div className="bg-newBgColorInner px-[20px] py-[14px] border-b border-newBorder">
           <div className="text-[15px] font-[600]">
@@ -580,7 +584,13 @@ const OnboardingStep2: FC<{ onBack: () => void; onNext: () => void }> = ({
       {available ? (
         <div className="flex flex-col gap-[16px] w-full max-w-[1100px] mx-auto">
           <div className="flex flex-wrap justify-center gap-[6px]">
-            {[...onboardingAgents, otherTab, apiTab].map((item) => (
+            {[
+              ...onboardingAgents.filter(
+                (item) => upstream || !isChatOnlyMcpClient(item)
+              ),
+              otherTab,
+              apiTab,
+            ].map((item) => (
               <button
                 key={item}
                 type="button"
@@ -630,9 +640,14 @@ const OnboardingStep2: FC<{ onBack: () => void; onNext: () => void }> = ({
           ) : (
             <>
               {connectorSection}
-              <div className="grid grid-cols-2 gap-[16px]">
+              <div
+                className={clsx(
+                  'grid gap-[16px]',
+                  upstream ? 'grid-cols-2' : 'grid-cols-1'
+                )}
+              >
                 {mcpSection}
-                {cliSection}
+                {upstream && cliSection}
               </div>
             </>
           )}

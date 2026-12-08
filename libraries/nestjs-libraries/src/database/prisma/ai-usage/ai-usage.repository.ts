@@ -43,6 +43,14 @@ export class AiUsageRepository {
     return sum._sum.costUsd || 0;
   }
 
+  usageSince(organizationId: string, from: Date) {
+    return this._aiUsage.model.aiUsage.aggregate({
+      where: { organizationId, createdAt: { gte: from } },
+      _sum: { costUsd: true },
+      _count: { _all: true },
+    });
+  }
+
   costPerOrganizationSince(organizationIds: string[], from: Date) {
     return this._aiUsage.model.aiUsage.groupBy({
       by: ['organizationId'],

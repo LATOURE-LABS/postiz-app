@@ -7,7 +7,8 @@ export class AdminClientsRepository {
   constructor(
     private _organization: PrismaRepository<'organization'>,
     private _integration: PrismaRepository<'integration'>,
-    private _subscription: PrismaRepository<'subscription'>
+    private _subscription: PrismaRepository<'subscription'>,
+    private _customer: PrismaRepository<'customer'>
   ) {}
 
   private searchWhere(search?: string): Prisma.OrganizationWhereInput {
@@ -31,8 +32,38 @@ export class AdminClientsRepository {
     };
   }
 
-  list(search: string | undefined, skip: number, take: number) {
-    const where = this.searchWhere(search);
+  // the same rules as AdminClientsService.status()
+  private statusWhere(status?: string): Prisma.OrganizationWhereInput {
+    const now = new Date();
+    const noPlan: Prisma.OrganizationWhereInput = {
+      OR: [
+        { subscription: { is: null } },
+        { subscription: { is: { deletedAt: { not: null } } } },
+      ],
+    };
+    switch (status) {
+      case 'subscribed':
+        return { subscription: { is: { deletedAt: null } } };
+      case 'trial':
+        return { AND: [noPlan, { trialEndsAt: { gt: now } }] };
+      case 'trial_ended':
+        return { AND: [noPlan, { trialEndsAt: { lte: now } }] };
+      case 'free':
+        return { AND: [noPlan, { trialEndsAt: null }] };
+      default:
+        return {};
+    }
+  }
+
+  list(
+    search: string | undefined,
+    skip: number,
+    take: number,
+    status?: string
+  ) {
+    const where: Prisma.OrganizationWhereInput = {
+      AND: [this.searchWhere(search), this.statusWhere(status)],
+    };
     return Promise.all([
       this._organization.model.organization.findMany({
         where,
@@ -63,6 +94,63 @@ export class AdminClientsRepository {
         },
       }),
       this._organization.model.organization.count({ where }),
+    ]);
+  }
+
+  // one organization in full: plan, members, customers and channels
+  getClient(organizationId: string) {
+    return Promise.all([
+      this._organization.model.organization.findFirst({
+        where: { id: organizationId, deletedAt: null },
+        select: {
+          id: true,
+          name: true,
+          createdAt: true,
+          trialEndsAt: true,
+          subscription: {
+            select: {
+              subscriptionTier: true,
+              period: true,
+              provider: true,
+              createdAt: true,
+              cancelAt: true,
+              deletedAt: true,
+              isLifetime: true,
+              totalChannels: true,
+            },
+          },
+          users: {
+            orderBy: { createdAt: 'asc' },
+            select: {
+              role: true,
+              disabled: true,
+              user: {
+                select: { id: true, name: true, lastName: true, email: true },
+              },
+            },
+          },
+          _count: { select: { users: true } },
+        },
+      }),
+      this._customer.model.customer.findMany({
+        where: { orgId: organizationId, deletedAt: null },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true, name: true },
+      }),
+      this._integration.model.integration.findMany({
+        where: { organizationId, deletedAt: null },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          id: true,
+          name: true,
+          customName: true,
+          providerIdentifier: true,
+          customerId: true,
+          disabled: true,
+          refreshNeeded: true,
+          inBetweenSteps: true,
+        },
+      }),
     ]);
   }
 

@@ -247,6 +247,18 @@ export class AiUsageService {
     return new Map(rows.map((r) => [r.organizationId, r._sum.costUsd || 0]));
   }
 
+  // the AI requests of one organization this month and their real cost
+  async monthlyUsageOf(organizationId: string) {
+    const usage = await this._aiUsageRepository.usageSince(
+      organizationId,
+      dayjs().startOf('month').toDate()
+    );
+    return {
+      requests: usage._count._all,
+      costUsd: usage._sum.costUsd || 0,
+    };
+  }
+
   async monthlyReport() {
     const from = dayjs().startOf('month').toDate();
     const [totals, top] = await Promise.all([

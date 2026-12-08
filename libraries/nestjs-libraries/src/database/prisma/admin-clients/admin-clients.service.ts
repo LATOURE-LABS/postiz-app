@@ -8,7 +8,29 @@ import {
 import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
 import { AiUsageService } from '@gitroom/nestjs-libraries/database/prisma/ai-usage/ai-usage.service';
 
-export type ClientStatus = 'subscribed' | 'trial' | 'trial_ended' | 'free';
+export const clientStatuses = [
+  'subscribed',
+  'trial',
+  'trial_ended',
+  'free',
+] as const;
+export type ClientStatus = (typeof clientStatuses)[number];
+
+type ClientOrganization = {
+  id: string;
+  name: string;
+  createdAt: Date;
+  trialEndsAt: Date | null;
+  subscription: {
+    subscriptionTier: string;
+    period: string;
+    provider: string;
+    createdAt: Date;
+    cancelAt: Date | null;
+    deletedAt: Date | null;
+  } | null;
+  _count: { users: number };
+};
 
 // The organizations of the instance, for the super admin back office
 @Injectable()
@@ -32,12 +54,57 @@ export class AdminClientsService {
     return org.trialEndsAt ? 'trial_ended' : 'free';
   }
 
-  async list(search: string | undefined, page: number, limit: number) {
+  // one line of the clients list; `channels` are the active ones
+  private row(
+    org: ClientOrganization,
+    email: string | null,
+    channels: { customerId: string | null }[],
+    aiCostUsd: number
+  ) {
+    const status = this.status(org);
+    return {
+      id: org.id,
+      name: org.name,
+      email,
+      members: org._count.users,
+      createdAt: org.createdAt,
+      trialEndsAt: org.trialEndsAt,
+      status,
+      tier:
+        status === 'subscribed'
+          ? org.subscription!.subscriptionTier
+          : status === 'trial'
+          ? TRIAL_TIER
+          : 'FREE',
+      subscription:
+        status === 'subscribed'
+          ? {
+              period: org.subscription!.period,
+              provider: org.subscription!.provider,
+              createdAt: org.subscription!.createdAt,
+              cancelAt: org.subscription!.cancelAt,
+            }
+          : null,
+      channels: channels.length,
+      brands: new Set(channels.filter((c) => c.customerId).map((c) => c.customerId))
+        .size,
+      // real AI spend of this month, in USD
+      aiCostUsd,
+    };
+  }
+
+  async list(
+    search: string | undefined,
+    page: number,
+    limit: number,
+    status?: ClientStatus
+  ) {
     const take = Math.min(Math.max(limit, 1), 100);
     const [organizations, total] = await this._adminClientsRepository.list(
       search?.trim() || undefined,
       Math.max(page, 0) * take,
-      take
+      take,
+      status
     );
 
     const ids = organizations.map((o) => o.id);
@@ -49,39 +116,80 @@ export class AdminClientsService {
     return {
       total,
       page,
-      clients: organizations.map((org) => {
-        const own = channels.filter((c) => c.organizationId === org.id);
-        const status = this.status(org);
-        return {
-          id: org.id,
-          name: org.name,
-          email: org.users[0]?.user?.email || null,
-          members: org._count.users,
-          createdAt: org.createdAt,
-          trialEndsAt: org.trialEndsAt,
-          status,
-          tier:
-            status === 'subscribed'
-              ? org.subscription!.subscriptionTier
-              : status === 'trial'
-              ? TRIAL_TIER
-              : 'FREE',
-          subscription:
-            status === 'subscribed'
-              ? {
-                  period: org.subscription!.period,
-                  provider: org.subscription!.provider,
-                  createdAt: org.subscription!.createdAt,
-                  cancelAt: org.subscription!.cancelAt,
-                }
-              : null,
-          channels: own.length,
-          brands: new Set(own.filter((c) => c.customerId).map((c) => c.customerId))
-            .size,
-          // real AI spend of this month, in USD
-          aiCostUsd: aiCost.get(org.id) || 0,
-        };
-      }),
+      clients: organizations.map((org) =>
+        this.row(
+          org,
+          org.users[0]?.user?.email || null,
+          channels.filter((c) => c.organizationId === org.id),
+          aiCost.get(org.id) || 0
+        )
+      ),
+    };
+  }
+
+  // A client in full: the line of the list, the plan, members, customers
+  // (brands) with their channels and the AI credits of the period
+  async get(organizationId: string) {
+    const [org, customers, integrations] =
+      await this._adminClientsRepository.getClient(organizationId);
+    if (!org) {
+      throw new HttpException('Organization not found', 404);
+    }
+
+    const [credits, usage] = await Promise.all([
+      this._aiUsageService.credits(organizationId),
+      this._aiUsageService.monthlyUsageOf(organizationId),
+    ]);
+    const active = integrations.filter((i) => !i.disabled);
+    const subscription =
+      org.subscription && !org.subscription.deletedAt ? org.subscription : null;
+
+    return {
+      ...this.row(
+        org,
+        org.users.find((u) => u.role === 'SUPERADMIN')?.user.email || null,
+        active,
+        usage.costUsd
+      ),
+      subscription: subscription
+        ? {
+            tier: subscription.subscriptionTier,
+            period: subscription.period,
+            provider: subscription.provider,
+            createdAt: subscription.createdAt,
+            cancelAt: subscription.cancelAt,
+            isLifetime: subscription.isLifetime,
+            totalChannels: subscription.totalChannels,
+          }
+        : null,
+      membersList: org.users.map((u) => ({
+        id: u.user.id,
+        name: [u.user.name, u.user.lastName].filter(Boolean).join(' ') || null,
+        email: u.user.email,
+        role: u.role,
+        disabled: u.disabled,
+      })),
+      brandsList: customers.map((c) => ({
+        id: c.id,
+        name: c.name,
+        channels: integrations.filter((i) => i.customerId === c.id).length,
+      })),
+      channelsList: integrations.map((i) => ({
+        id: i.id,
+        name: i.customName || i.name,
+        provider: i.providerIdentifier,
+        brandId: i.customerId,
+        disabled: i.disabled,
+        refreshNeeded: i.refreshNeeded,
+        inBetweenSteps: i.inBetweenSteps,
+      })),
+      ai: {
+        used: credits.used,
+        quota: credits.quota,
+        periodStart: credits.periodStart,
+        requests: usage.requests,
+        costUsd: usage.costUsd,
+      },
     };
   }
 

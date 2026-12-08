@@ -15,7 +15,11 @@ import { ErrorsService } from '@gitroom/nestjs-libraries/database/prisma/errors/
 import { AdminStatsService } from '@gitroom/nestjs-libraries/database/prisma/admin-stats/admin-stats.service';
 import { ProviderAvailabilityService } from '@gitroom/nestjs-libraries/database/prisma/provider-availability/provider-availability.service';
 import { ProviderAvailabilityDto } from '@gitroom/nestjs-libraries/dtos/admin/provider-availability.dto';
-import { AdminClientsService } from '@gitroom/nestjs-libraries/database/prisma/admin-clients/admin-clients.service';
+import {
+  AdminClientsService,
+  ClientStatus,
+  clientStatuses,
+} from '@gitroom/nestjs-libraries/database/prisma/admin-clients/admin-clients.service';
 import {
   AdminExtendTrialDto,
   AdminSetPlanDto,
@@ -113,14 +117,30 @@ export class AdminController {
     @GetUserFromRequest() user: User,
     @Query('search') search?: string,
     @Query('page') page?: string,
-    @Query('limit') limit?: string
+    @Query('limit') limit?: string,
+    @Query('status') status?: string
   ) {
     this.assertSuperAdmin(user);
+    if (status && !clientStatuses.includes(status as ClientStatus)) {
+      throw new HttpException(
+        `status must be one of the following values: ${clientStatuses.join(
+          ', '
+        )}`,
+        400
+      );
+    }
     return this._adminClientsService.list(
       search,
       page ? parseInt(page, 10) || 0 : 0,
-      limit ? parseInt(limit, 10) || 20 : 20
+      limit ? parseInt(limit, 10) || 20 : 20,
+      (status as ClientStatus) || undefined
     );
+  }
+
+  @Get('/clients/:id')
+  getClient(@GetUserFromRequest() user: User, @Param('id') id: string) {
+    this.assertSuperAdmin(user);
+    return this._adminClientsService.get(id);
   }
 
   @Get('/clients-stats')

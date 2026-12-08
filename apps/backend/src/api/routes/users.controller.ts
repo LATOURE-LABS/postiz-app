@@ -243,17 +243,49 @@ export class UsersController {
     return this._userService.changePersonal(user.id, body);
   }
 
-  // 201 without body; 403 when `current` is wrong (the session stays)
+  // 201 without body; 403 when `current` is wrong (the session stays).
+  // The other sessions are signed out, this one gets a new token.
   @Post('/password')
   async changePassword(
     @GetUserFromRequest() user: User,
-    @Body() body: ChangePasswordDto
+    @Body() body: ChangePasswordDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) response: Response
   ) {
     await this._userService.changePassword(
       user.id,
       body.current,
       body.password
     );
+
+    // an impersonated user's password: the session is the admin's own
+    if (
+      user.isSuperAdmin &&
+      (req.cookies?.impersonate || req.headers.impersonate)
+    ) {
+      return;
+    }
+
+    const jwt = await this._authService.sessionJwt(user.id);
+    if (!jwt) {
+      return;
+    }
+
+    response.cookie('auth', jwt, {
+      domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
+      ...(!process.env.NOT_SECURED
+        ? {
+            secure: true,
+            httpOnly: true,
+            sameSite: 'none',
+          }
+        : {}),
+      expires: new Date(Date.now() + 1000 * 60 * 60 * 24 * 365),
+    });
+
+    if (process.env.NOT_SECURED) {
+      response.header('auth', jwt);
+    }
   }
 
   // renames the current organization

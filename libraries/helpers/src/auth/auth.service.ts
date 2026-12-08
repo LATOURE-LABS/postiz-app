@@ -45,6 +45,15 @@ export class AuthService {
   static verifyJWT(token: string) {
     return verify(token, process.env.JWT_SECRET!);
   }
+  // A token signed before the password changed. `iat` is in whole seconds, so
+  // a token signed in the same second as the change is still accepted
+  static signedBefore(token: { iat?: number } | null, date?: Date | null) {
+    return (
+      !!date &&
+      (typeof token?.iat !== 'number' ||
+        token.iat < Math.floor(new Date(date).getTime() / 1000))
+    );
+  }
 
   static fixedEncryption(value: string) {
     return encrypt_legacy_using_IV(value);

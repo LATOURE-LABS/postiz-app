@@ -377,16 +377,29 @@ export class AuthService {
     );
   }
 
-  forgotReturn(body: ForgotReturnPasswordDto) {
+  async forgotReturn(body: ForgotReturnPasswordDto) {
     const user = AuthChecker.verifyJWT(body.token) as {
       id: string;
       expires: string;
+      iat?: number;
     };
     if (typeof user.id !== 'string' || dayjs(user.expires).isBefore(dayjs())) {
       return false;
     }
 
+    // a link sent before the password last changed was already used
+    const current = await this._userService.getUserById(user.id);
+    if (!current || AuthChecker.signedBefore(user, current.passwordChangedAt)) {
+      return false;
+    }
+
     return this._userService.updatePassword(user.id, body.password);
+  }
+
+  // A new session for a signed-in user, after the password changed
+  async sessionJwt(userId: string) {
+    const user = await this._userService.getUserById(userId);
+    return user ? this.jwt(user) : undefined;
   }
 
   async activate(code: string, tracking: string) {

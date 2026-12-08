@@ -219,6 +219,11 @@ export class UsersRepository {
       },
       data: {
         password: AuthService.hashPassword(password),
+        // signs out the sessions opened with the previous password
+        passwordChangedAt: new Date(),
+      },
+      select: {
+        id: true,
       },
     });
   }

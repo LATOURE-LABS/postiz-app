@@ -101,6 +101,8 @@ model User {
   // language of the e-mails sent to the user ("en", "fr"...), empty for the
   // instance default
   language              String?
+  // sessions signed in before this time are refused
+  passwordChangedAt     DateTime?
   createdAt             DateTime             @default(now())
   updatedAt             DateTime             @updatedAt
   lastReadNotifications DateTime             @default(now())

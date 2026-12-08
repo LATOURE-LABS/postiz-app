@@ -109,32 +109,32 @@ const postNotifications: {
   ) => { subject: string; message: string };
 }[] = [
   {
-    subject: /^We couldn't post to (.*) for (.*)$/s,
-    message: /^We couldn't post to (.*) for (.*) because you need to reconnect it\. Please enable it and try again\.$/s,
+    subject: /^We couldn't post to ([\s\S]*) for ([\s\S]*)$/,
+    message: /^We couldn't post to ([\s\S]*) for ([\s\S]*) because you need to reconnect it\. Please enable it and try again\.$/,
     write: (t, s, m) => ({
       subject: t.couldNotPost(s[1], s[2]),
       message: t.reconnect(m[1], m[2]),
     }),
   },
   {
-    subject: /^We couldn't post to (.*) for (.*)$/s,
-    message: /^We couldn't post to (.*) for (.*) because it's disabled\. Please enable it and try again\.$/s,
+    subject: /^We couldn't post to ([\s\S]*) for ([\s\S]*)$/,
+    message: /^We couldn't post to ([\s\S]*) for ([\s\S]*) because it's disabled\. Please enable it and try again\.$/,
     write: (t, s, m) => ({
       subject: t.couldNotPost(s[1], s[2]),
       message: t.disabled(m[1], m[2]),
     }),
   },
   {
-    subject: /^We couldn't confirm your post on (.*)$/s,
-    message: /^Your post was sent to (.*), but we couldn't confirm it was published\. Please check your (.*) account before posting again to avoid duplicates\.$/s,
+    subject: /^We couldn't confirm your post on ([\s\S]*)$/,
+    message: /^Your post was sent to ([\s\S]*), but we couldn't confirm it was published\. Please check your ([\s\S]*) account before posting again to avoid duplicates\.$/,
     write: (t, s, m) => ({
       subject: t.unconfirmedSubject(s[1]),
       message: t.unconfirmed(m[1], m[2]),
     }),
   },
   {
-    subject: /^Error posting (comments )?on (\S*) for (.*)$/s,
-    message: /^An error occurred while posting (comments )?on (\S*?)(?:: (.*))?$/s,
+    subject: /^Error posting (comments )?on (\S*) for ([\s\S]*)$/,
+    message: /^An error occurred while posting (comments )?on (\S*?)(?:: ([\s\S]*))?$/,
     write: (t, s, m) => ({
       subject: t.errorSubject(!!s[1], s[2], s[3]),
       message: t.error(!!m[1], m[2], m[3] || ''),

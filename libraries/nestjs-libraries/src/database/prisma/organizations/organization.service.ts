@@ -15,6 +15,11 @@ import { brandName } from '@gitroom/helpers/utils/brand';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { Organization, ShortLinkPreference, User } from '@prisma/client';
 import { AutopostService } from '@gitroom/nestjs-libraries/database/prisma/autopost/autopost.service';
+import {
+  emailLanguage,
+  emailTexts,
+  inLanguage,
+} from '@gitroom/nestjs-libraries/emails/email.texts';
 
 // Why an invitation cannot be used: the link is unreadable or not for this
 // organization, it expired, it was cancelled or already used, the user is
@@ -263,10 +268,19 @@ export class OrganizationService {
         ? `${user.name} (${user.email})`
         : user.email;
       try {
+        // in the language of the invited account, else the inviter's
+        const invitee =
+          await this._organizationRepository.getUserLanguageByEmail(
+            body.email
+          );
+        const language = emailLanguage(
+          invitee ? invitee.language : user.language
+        );
+        const texts = emailTexts(language);
         await this._notificationsService.sendEmail(
           body.email,
-          `${user.name || user.email} invited you to join "${org.name}"`,
-          `${inviter} has invited you to join the "${org.name}" team.<br /><a href="${url}">Accept the invitation</a> to get started.<br />The link will expire in 2 days.`
+          texts.invitationSubject(user.name || user.email, org.name),
+          inLanguage(language, texts.invitation(inviter, org.name, url))
         );
       } catch (err) {
         console.error('Could not send the team invitation email:', err);

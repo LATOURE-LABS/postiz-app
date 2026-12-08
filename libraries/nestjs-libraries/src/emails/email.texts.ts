@@ -37,6 +37,10 @@ const texts = {
     resetSubject: () => 'Reset your password',
     reset: (url: string) =>
       `You have requested to reset your password. <br />Click <a href="${url}">here</a> to reset your password<br />The link will expire in 20 minutes`,
+    invitationSubject: (inviter: string, org: string) =>
+      `${inviter} invited you to join "${org}"`,
+    invitation: (inviter: string, org: string, url: string) =>
+      `${inviter} has invited you to join the "${org}" team.<br /><a href="${url}">Accept the invitation</a> to get started.<br />The link will expire in 2 days.`,
     preferences: (url: string) =>
       `You can change your notification preferences in your <a href="${url}">account settings.</a>`,
     couldNotPost: (provider: string, name: string) =>
@@ -63,6 +67,10 @@ const texts = {
     resetSubject: () => 'Réinitialisez votre mot de passe',
     reset: (url: string) =>
       `Vous avez demandé à réinitialiser votre mot de passe. <br />Cliquez <a href="${url}">ici</a> pour en choisir un nouveau.<br />Le lien expire dans 20 minutes.`,
+    invitationSubject: (inviter: string, org: string) =>
+      `${inviter} vous invite à rejoindre « ${org} »`,
+    invitation: (inviter: string, org: string, url: string) =>
+      `${inviter} vous invite à rejoindre l'équipe « ${org} ».<br /><a href="${url}">Acceptez l'invitation</a> pour commencer.<br />Le lien expire dans 2 jours.`,
     preferences: (url: string) =>
       `Vous pouvez choisir les e-mails que vous recevez dans les <a href="${url}">réglages de votre compte</a>.`,
     couldNotPost: (provider: string, name: string) =>

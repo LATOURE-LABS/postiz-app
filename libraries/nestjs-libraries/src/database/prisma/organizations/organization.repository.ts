@@ -449,6 +449,22 @@ export class OrganizationRepository {
     });
   }
 
+  // the account of an address, to write to it in its language
+  getUserLanguageByEmail(email: string) {
+    return this._user.model.user.findFirst({
+      where: {
+        email: {
+          equals: email,
+          mode: 'insensitive',
+        },
+        deletedAt: null,
+      },
+      select: {
+        language: true,
+      },
+    });
+  }
+
   async addUserToOrg(
     userId: string,
     id: string,

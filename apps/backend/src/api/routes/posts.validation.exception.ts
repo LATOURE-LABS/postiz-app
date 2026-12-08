@@ -13,6 +13,8 @@ export type PostValidationError = {
   name: string;
   /** The readable validation error. */
   error: string;
+  /** The connected channel, when several have the same provider and name. */
+  integrationId?: string;
 };
 
 export class PostValidationException extends HttpException {
@@ -27,13 +29,14 @@ export class PostValidationExceptionFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse();
     const status = exception.getStatus();
-    const { provider, name, error } =
+    const { provider, name, error, integrationId } =
       exception.getResponse() as PostValidationError;
 
     response.status(status).json({
       statusCode: status,
       provider,
       name,
+      ...(integrationId ? { integrationId } : {}),
       message: error,
     });
   }

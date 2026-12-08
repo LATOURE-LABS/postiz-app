@@ -141,9 +141,19 @@ export class PostsController {
     return this._postsService.getPostsMinified(org.id, query);
   }
 
+  // ?integrations=id1,id2: from the posting times of these channels only
   @Get('/find-slot')
-  async findSlot(@GetOrgFromRequest() org: Organization) {
-    return { date: await this._postsService.findFreeDateTime(org.id) };
+  async findSlot(
+    @GetOrgFromRequest() org: Organization,
+    @Query('integrations') integrations?: string
+  ) {
+    const ids = (integrations || '').split(',').filter(Boolean);
+    return {
+      date: await this._postsService.findFreeDateTime(
+        org.id,
+        ids.length ? ids : undefined
+      ),
+    };
   }
 
   @Get('/find-slot/:id')
@@ -227,6 +237,7 @@ export class PostsController {
       throw new PostValidationException({
         provider: item.identifier,
         name: item.name,
+        integrationId: item.id,
         error,
       });
     };

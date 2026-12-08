@@ -26,6 +26,8 @@ const POST_ITEM_KEYS: Record<string, string> = {
   intervalInDays: 'iv',
   actualDate: 'ad',
   creationMethod: 'cm',
+  batchId: 'b',
+  firstImage: 'im',
 };
 
 const INTEGRATION_KEYS: Record<string, string> = {
@@ -65,7 +67,28 @@ function reverseMap(keyMap: Record<string, string>) {
   return reversed;
 }
 
-function minifyPostItem(post: any) {
+// the first media of a post ({ path, thumbnail }) instead of all of them
+function withFirstImage(post: any) {
+  if (post.image === undefined) {
+    return post;
+  }
+  const { image, ...rest } = post;
+  let first: any;
+  try {
+    first = JSON.parse(image || '[]')?.[0];
+  } catch (err) {
+    first = undefined;
+  }
+  return {
+    ...rest,
+    firstImage: first?.path
+      ? { path: first.path, thumbnail: first.thumbnail || null }
+      : null,
+  };
+}
+
+function minifyPostItem(rawPost: any) {
+  const post = withFirstImage(rawPost);
   return mapKeys(
     {
       ...post,

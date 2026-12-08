@@ -1353,10 +1353,17 @@ export class IntegrationRepository {
     return count === 1;
   }
 
-  async getPostingTimes(orgId: string, integrationsId?: string) {
+  // of one channel, of several, or of all of them when none is given
+  async getPostingTimes(orgId: string, integrationsId?: string | string[]) {
     return this._integration.model.integration.findMany({
       where: {
-        ...(integrationsId ? { id: integrationsId } : {}),
+        ...(Array.isArray(integrationsId)
+          ? integrationsId.length
+            ? { id: { in: integrationsId } }
+            : {}
+          : integrationsId
+          ? { id: integrationsId }
+          : {}),
         organizationId: orgId,
         disabled: false,
         deletedAt: null,

@@ -205,7 +205,8 @@ export class PostsRepository {
     }
   }
 
-  async getPosts(orgId: string, query: GetPostsDto) {
+  // `preview`: with the batch and the media of each post, for the calendar
+  async getPosts(orgId: string, query: GetPostsDto, preview = false) {
     // Use the provided start and end dates directly
     const startDate = dayjs.utc(query.startDate).toDate();
     const endDate = dayjs.utc(query.endDate).toDate();
@@ -241,6 +242,7 @@ export class PostsRepository {
       group: true,
       creationMethod: true,
       settings: true,
+      ...(preview ? { batchId: true, image: true } : {}),
       tags: {
         where: {
           tag: {
@@ -412,6 +414,8 @@ export class PostsRepository {
           intervalInDays: true,
           group: true,
           creationMethod: true,
+          batchId: true,
+          image: true,
           tags: {
             where: {
               tag: {

@@ -587,7 +587,7 @@ export class PostsService {
 
   async getPostsMinified(orgId: string, query: GetPostsDto) {
     return minifyPosts({
-      posts: await this._postRepository.getPosts(orgId, query),
+      posts: await this._postRepository.getPosts(orgId, query, true),
     });
   }
 
@@ -1324,6 +1324,8 @@ export class PostsService {
       postList.push({
         postId: posts[0].id,
         integration: post.integration.id,
+        // the group changes on every save, the next save needs this one
+        group: posts[0].group,
       });
     }
 
@@ -1671,7 +1673,7 @@ export class PostsService {
     return this._postRepository.findPopularPosts(category, topic);
   }
 
-  async findFreeDateTime(orgId: string, integrationId?: string) {
+  async findFreeDateTime(orgId: string, integrationId?: string | string[]) {
     const findTimes = await this._integrationService.findFreeDateTime(
       orgId,
       integrationId

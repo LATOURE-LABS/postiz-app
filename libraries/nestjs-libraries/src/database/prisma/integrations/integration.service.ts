@@ -1330,7 +1330,7 @@ export class IntegrationService {
 
   async findFreeDateTime(
     orgId: string,
-    integrationsId?: string
+    integrationsId?: string | string[]
   ): Promise<number[]> {
     const findTimes = await this._integrationRepository.getPostingTimes(
       orgId,

@@ -196,6 +196,7 @@ export class PublicIntegrationsController {
       throw new PostValidationException({
         provider: item.identifier,
         name: item.name,
+        integrationId: item.id,
         error,
       });
     };

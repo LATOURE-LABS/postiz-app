@@ -144,8 +144,8 @@ export class SubscriptionService {
   }
 
   // A plan set by another provider takes over the organization's row: a
-  // plan given by hand, or a row left by a removed plan. A lifetime plan is
-  // never taken over (false).
+  // plan given by hand (a row left by a removed plan is reused when the new
+  // plan is saved). A lifetime plan is never taken over (false).
   async takeOverSubscription(organizationId: string, provider: string) {
     const current = await this._subscriptionRepository.getSubscriptionByOrgId(
       organizationId

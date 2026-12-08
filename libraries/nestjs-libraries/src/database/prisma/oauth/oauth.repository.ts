@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import { withActiveSubscription } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/active.subscription';
 
 @Injectable()
 export class OAuthRepository {
@@ -228,8 +229,8 @@ export class OAuthRepository {
     });
   }
 
-  findByAccessToken(encryptedToken: string) {
-    return this._oauthAuth.model.oAuthAuthorization.findFirst({
+  async findByAccessToken(encryptedToken: string) {
+    const authorization = await this._oauthAuth.model.oAuthAuthorization.findFirst({
       where: {
         accessToken: encryptedToken,
         revokedAt: null,
@@ -249,6 +250,7 @@ export class OAuthRepository {
                 subscriptionTier: true,
                 totalChannels: true,
                 isLifetime: true,
+                deletedAt: true,
               },
             },
           },
@@ -262,6 +264,12 @@ export class OAuthRepository {
         },
       },
     });
+    return (
+      authorization && {
+        ...authorization,
+        organization: withActiveSubscription(authorization.organization),
+      }
+    );
   }
 
   getApprovedApps(userId: string) {

@@ -9,6 +9,10 @@ import {
   arePlansEnforced,
   newTrialEndsAt,
 } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
+import {
+  activeSubscription,
+  withActiveSubscription,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/active.subscription';
 
 @Injectable()
 export class OrganizationRepository {
@@ -58,8 +62,8 @@ export class OrganizationRepository {
     });
   }
 
-  getOrgByApiKey(api: string) {
-    return this._organization.model.organization.findFirst({
+  async getOrgByApiKey(api: string) {
+    const org = await this._organization.model.organization.findFirst({
       where: {
         apiKey: api,
         deletedAt: null,
@@ -70,10 +74,12 @@ export class OrganizationRepository {
             subscriptionTier: true,
             totalChannels: true,
             isLifetime: true,
+            deletedAt: true,
           },
         },
       },
     });
+    return org && withActiveSubscription(org);
   }
 
   getCount() {
@@ -109,8 +115,8 @@ export class OrganizationRepository {
     });
   }
 
-  getUserOrg(id: string) {
-    return this._userOrg.model.userOrganization.findFirst({
+  async getUserOrg(id: string) {
+    const userOrg = await this._userOrg.model.userOrganization.findFirst({
       where: {
         id,
       },
@@ -131,16 +137,23 @@ export class OrganizationRepository {
                 subscriptionTier: true,
                 totalChannels: true,
                 isLifetime: true,
+                deletedAt: true,
               },
             },
           },
         },
       },
     });
+    return (
+      userOrg && {
+        ...userOrg,
+        organization: withActiveSubscription(userOrg.organization),
+      }
+    );
   }
 
-  getImpersonateUser(name: string) {
-    return this._userOrg.model.userOrganization.findMany({
+  async getImpersonateUser(name: string) {
+    const userOrgs = await this._userOrg.model.userOrganization.findMany({
       where: {
         OR: [
           {
@@ -222,6 +235,7 @@ export class OrganizationRepository {
                 isLifetime: true,
                 period: true,
                 cancelAt: true,
+                deletedAt: true,
               },
             },
           },
@@ -238,6 +252,10 @@ export class OrganizationRepository {
         },
       },
     });
+    return userOrgs.map((userOrg) => ({
+      ...userOrg,
+      organization: withActiveSubscription(userOrg.organization),
+    }));
   }
 
   updateName(orgId: string, name: string) {
@@ -267,7 +285,7 @@ export class OrganizationRepository {
   }
 
   async getOrgsByUserId(userId: string) {
-    return this._organization.model.organization.findMany({
+    const orgs = await this._organization.model.organization.findMany({
       where: {
         deletedAt: null,
         users: {
@@ -292,10 +310,12 @@ export class OrganizationRepository {
             totalChannels: true,
             isLifetime: true,
             createdAt: true,
+            deletedAt: true,
           },
         },
       },
     });
+    return orgs.map(withActiveSubscription);
   }
 
   async getOrgById(id: string) {
@@ -306,8 +326,8 @@ export class OrganizationRepository {
     });
   }
 
-  getOrgByIdWithSubscription(id: string) {
-    return this._organization.model.organization.findUnique({
+  async getOrgByIdWithSubscription(id: string) {
+    const org = await this._organization.model.organization.findUnique({
       where: {
         id,
       },
@@ -318,10 +338,12 @@ export class OrganizationRepository {
             totalChannels: true,
             isLifetime: true,
             createdAt: true,
+            deletedAt: true,
           },
         },
       },
     });
+    return org && withActiveSubscription(org);
   }
 
   async getAccountOverview(orgId: string) {
@@ -399,7 +421,10 @@ export class OrganizationRepository {
         allowTrial: organization.allowTrial,
         isTrailing: organization.isTrailing,
       },
-      subscription: organization.subscription || null,
+      // a removed plan is no subscription
+      subscription: organization.subscription?.deletedAt
+        ? null
+        : organization.subscription || null,
       owner: owner
         ? {
             ...owner.user,
@@ -493,8 +518,8 @@ export class OrganizationRepository {
       !!checkForSubscription &&
       !(
         arePlansEnforced() &&
-        checkForSubscription.subscription?.subscriptionTier ===
-          SubscriptionTier.STANDARD
+        activeSubscription(checkForSubscription.subscription)
+          ?.subscriptionTier === SubscriptionTier.STANDARD
       )
     );
   }

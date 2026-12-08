@@ -11,6 +11,7 @@ import { AiUsageService } from '@gitroom/nestjs-libraries/database/prisma/ai-usa
 export const clientStatuses = [
   'subscribed',
   'trial',
+  'cancelled',
   'trial_ended',
   'free',
 ] as const;
@@ -51,6 +52,10 @@ export class AdminClientsService {
     if (isInTrial(org)) {
       return 'trial';
     }
+    // the plan was removed (by hand or by the billing service) and none since
+    if (org.subscription?.deletedAt) {
+      return 'cancelled';
+    }
     return org.trialEndsAt ? 'trial_ended' : 'free';
   }
 
@@ -85,6 +90,9 @@ export class AdminClientsService {
               cancelAt: org.subscription!.cancelAt,
             }
           : null,
+      // when the last plan was removed, for a cancelled client
+      cancelledAt:
+        status === 'cancelled' ? org.subscription!.deletedAt : null,
       channels: channels.length,
       brands: new Set(channels.filter((c) => c.customerId).map((c) => c.customerId))
         .size,
@@ -258,7 +266,10 @@ export class AdminClientsService {
     const [total, inTrial, trialEnded, perTier, signups] = await Promise.all([
       this._adminClientsRepository.countOrganizations({}),
       this._adminClientsRepository.countOrganizations({
-        subscription: { is: null },
+        OR: [
+          { subscription: { is: null } },
+          { subscription: { is: { deletedAt: { not: null } } } },
+        ],
         trialEndsAt: { gt: now },
       }),
       this._adminClientsRepository.countOrganizations({

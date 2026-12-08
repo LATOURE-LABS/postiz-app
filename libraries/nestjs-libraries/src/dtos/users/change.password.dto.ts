@@ -7,7 +7,7 @@ export class ChangePasswordDto {
 
   // the same rule as at sign-up
   @IsString()
-  @MinLength(3)
+  @MinLength(8)
   @MaxLength(64)
   password: string;
 }

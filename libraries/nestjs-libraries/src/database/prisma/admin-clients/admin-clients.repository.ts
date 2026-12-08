@@ -35,21 +35,29 @@ export class AdminClientsRepository {
   // the same rules as AdminClientsService.status()
   private statusWhere(status?: string): Prisma.OrganizationWhereInput {
     const now = new Date();
-    const noPlan: Prisma.OrganizationWhereInput = {
-      OR: [
-        { subscription: { is: null } },
-        { subscription: { is: { deletedAt: { not: null } } } },
-      ],
+    // a removed plan keeps its row, with `deletedAt` set
+    const removedPlan: Prisma.OrganizationWhereInput = {
+      subscription: { is: { deletedAt: { not: null } } },
+    };
+    const neverPlan: Prisma.OrganizationWhereInput = {
+      subscription: { is: null },
+    };
+    const notInTrial: Prisma.OrganizationWhereInput = {
+      OR: [{ trialEndsAt: null }, { trialEndsAt: { lte: now } }],
     };
     switch (status) {
       case 'subscribed':
         return { subscription: { is: { deletedAt: null } } };
       case 'trial':
-        return { AND: [noPlan, { trialEndsAt: { gt: now } }] };
+        return {
+          AND: [{ OR: [neverPlan, removedPlan] }, { trialEndsAt: { gt: now } }],
+        };
+      case 'cancelled':
+        return { AND: [removedPlan, notInTrial] };
       case 'trial_ended':
-        return { AND: [noPlan, { trialEndsAt: { lte: now } }] };
+        return { AND: [neverPlan, { trialEndsAt: { lte: now } }] };
       case 'free':
-        return { AND: [noPlan, { trialEndsAt: null }] };
+        return { AND: [neverPlan, { trialEndsAt: null }] };
       default:
         return {};
     }

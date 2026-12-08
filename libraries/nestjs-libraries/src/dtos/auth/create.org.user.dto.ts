@@ -13,8 +13,9 @@ import { Provider } from '@prisma/client';
 import { emailLanguages } from '@gitroom/nestjs-libraries/emails/email.texts';
 
 export class CreateOrgUserDto {
+  // a new password: 8 to 64 characters (signing in accepts older, shorter ones)
   @IsString()
-  @MinLength(3)
+  @MinLength(8)
   @MaxLength(64)
   @IsDefined()
   @ValidateIf((o) => !o.providerToken)

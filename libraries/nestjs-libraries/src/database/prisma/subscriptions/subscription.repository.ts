@@ -90,23 +90,29 @@ export class SubscriptionRepository {
     });
   }
 
+  // A removed plan keeps its row, with `deletedAt` as the date it ended:
+  // every lookup of a subscription leaves such rows out
   deleteSubscriptionByCustomerId(customerId: string, provider: string) {
-    return this._subscription.model.subscription.deleteMany({
+    return this._subscription.model.subscription.updateMany({
       where: {
         provider,
+        deletedAt: null,
         organization: {
           paymentId: customerId,
         },
       },
+      data: { deletedAt: new Date() },
     });
   }
 
   deleteSubscriptionByOrgId(organizationId: string, provider: string) {
-    return this._subscription.model.subscription.deleteMany({
+    return this._subscription.model.subscription.updateMany({
       where: {
         organizationId,
         provider,
+        deletedAt: null,
       },
+      data: { deletedAt: new Date() },
     });
   }
 
@@ -134,8 +140,8 @@ export class SubscriptionRepository {
   }
 
   setProvider(organizationId: string, provider: string) {
-    return this._subscription.model.subscription.update({
-      where: { organizationId },
+    return this._subscription.model.subscription.updateMany({
+      where: { organizationId, deletedAt: null },
       data: { provider },
     });
   }
@@ -144,6 +150,7 @@ export class SubscriptionRepository {
     return this._subscription.model.subscription.findFirst({
       where: {
         organizationId: orgId,
+        deletedAt: null,
       },
     });
   }
@@ -151,6 +158,7 @@ export class SubscriptionRepository {
   async getSubscriptionByCustomerId(customerId: string) {
     return this._subscription.model.subscription.findFirst({
       where: {
+        deletedAt: null,
         organization: {
           paymentId: customerId,
         },
@@ -184,6 +192,12 @@ export class SubscriptionRepository {
     if (!findOrg) {
       return;
     }
+
+    // the row of a removed plan is used again: the new plan starts today
+    await this._subscription.model.subscription.updateMany({
+      where: { organizationId: findOrg.id, deletedAt: { not: null } },
+      data: { createdAt: new Date() },
+    });
 
     await this._subscription.model.subscription.upsert({
       where: {

@@ -19,4 +19,9 @@ export class MediaDto {
   @ValidateIf((o) => o.thumbnail)
   @IsUrl()
   thumbnail?: string;
+
+  // filled from the media library when the post is saved, whatever is sent
+  @ValidateIf((o) => o.preview)
+  @IsString()
+  preview?: string | null;
 }

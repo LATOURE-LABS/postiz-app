@@ -1498,10 +1498,18 @@ export class PostsService {
               messages
             );
 
-      post.value = (post.value || []).map((p, i) => ({
-        ...p,
-        content: removeLinks ? stripLinks(updateContent[i]) : updateContent[i],
-      }));
+      // each media keeps the preview of its media library file
+      post.value = await Promise.all(
+        (post.value || []).map(async (p, i) => ({
+          ...p,
+          content: removeLinks
+            ? stripLinks(updateContent[i])
+            : updateContent[i],
+          ...(Array.isArray(p.image)
+            ? { image: await this._mediaService.withPreviews(orgId, p.image) }
+            : {}),
+        }))
+      );
 
       const { posts } = await this._postRepository.createOrUpdatePost(
         body.type,

@@ -269,6 +269,31 @@ export class MediaService {
     }
   }
 
+  // The posts keep the preview of each media next to its path: the one of
+  // the media library file, found by id or else by path, null for a file
+  // that is not in the library
+  async withPreviews<T extends { id?: string; path?: string }>(
+    org: string,
+    media: T[]
+  ): Promise<Array<T & { preview: string | null }>> {
+    const list = (Array.isArray(media) ? media : []).filter(Boolean);
+    if (!list.length) {
+      return [];
+    }
+    const ids = [...new Set(list.map((m) => m.id).filter(Boolean))];
+    const paths = [...new Set(list.map((m) => m.path).filter(Boolean))];
+    const found =
+      ids.length || paths.length
+        ? await this._mediaRepository.getPreviews(org, ids, paths)
+        : [];
+    return list.map((m) => {
+      const file =
+        found.find((f) => m.id && f.id === m.id) ||
+        found.find((f) => m.path && f.path === m.path);
+      return { ...m, preview: file?.preview || null };
+    });
+  }
+
   // Saves an upload and, when a normalizer is configured, hands it to the
   // processing workflow; the caller polls getMediaStatus until it is ready
   async saveUploadedFile(

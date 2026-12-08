@@ -67,7 +67,7 @@ function reverseMap(keyMap: Record<string, string>) {
   return reversed;
 }
 
-// the first media of a post ({ path, thumbnail }) instead of all of them
+// the first media of a post ({ path, thumbnail, preview }) instead of all of them
 function withFirstImage(post: any) {
   if (post.image === undefined) {
     return post;
@@ -82,7 +82,11 @@ function withFirstImage(post: any) {
   return {
     ...rest,
     firstImage: first?.path
-      ? { path: first.path, thumbnail: first.thumbnail || null }
+      ? {
+          path: first.path,
+          thumbnail: first.thumbnail || null,
+          preview: first.preview || null,
+        }
       : null,
   };
 }

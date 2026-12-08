@@ -178,6 +178,25 @@ export class MediaRepository {
     });
   }
 
+  // the previews of the media a post names, by id or by path; a deleted
+  // file keeps its preview in the posts that still carry it
+  getPreviews(org: string, ids: string[], paths: string[]) {
+    return this._media.model.media.findMany({
+      where: {
+        organizationId: org,
+        OR: [
+          ...(ids.length ? [{ id: { in: ids } }] : []),
+          ...(paths.length ? [{ path: { in: paths } }] : []),
+        ],
+      },
+      select: {
+        id: true,
+        path: true,
+        preview: true,
+      },
+    });
+  }
+
   async getMedia(
     org: string,
     page: number,

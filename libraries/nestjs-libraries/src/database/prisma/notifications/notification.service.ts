@@ -13,6 +13,34 @@ import {
 
 export type NotificationType = 'success' | 'fail' | 'info';
 
+// What an in-app notification is about, with the values the apps need to
+// write it in their language. The ones without it are listed as `other`
+// and only have their text.
+export type NotificationDetails =
+  | {
+      type: 'publish_success';
+      params: {
+        network: string;
+        channelName: string;
+        postId?: string;
+        url?: string;
+      };
+    }
+  | {
+      type: 'publish_error';
+      params: {
+        network: string;
+        channelName: string;
+        postId?: string;
+        reason?: string;
+      };
+    }
+  | {
+      type: 'channel_refresh_needed';
+      params: { network: string; channelName: string };
+    }
+  | { type: 'team_member_joined'; params: { name: string } };
+
 @Injectable()
 export class NotificationService {
   constructor(
@@ -36,11 +64,19 @@ export class NotificationService {
     );
   }
 
-  getNotifications(organizationId: string, userId: string) {
-    return this._notificationRepository.getNotifications(
-      organizationId,
-      userId
-    );
+  async getNotifications(organizationId: string, userId: string) {
+    const { notifications, ...rest } =
+      await this._notificationRepository.getNotifications(
+        organizationId,
+        userId
+      );
+    return {
+      ...rest,
+      notifications: notifications.map((notification) => ({
+        ...notification,
+        type: notification.type || 'other',
+      })),
+    };
   }
 
   async inAppNotification(
@@ -49,9 +85,14 @@ export class NotificationService {
     message: string,
     sendEmail = false,
     digest = false,
-    type: NotificationType = 'success'
+    type: NotificationType = 'success',
+    details?: NotificationDetails
   ) {
-    await this._notificationRepository.createNotification(orgId, message);
+    await this._notificationRepository.createNotification(
+      orgId,
+      message,
+      details
+    );
     if (!sendEmail) {
       return;
     }

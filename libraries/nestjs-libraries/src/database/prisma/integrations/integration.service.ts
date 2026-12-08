@@ -463,7 +463,14 @@ export class IntegrationService {
       `Could not refresh your ${integration.providerIdentifier} channel ${err}. Please go back to the system and connect it again ${process.env.FRONTEND_URL}/launches`,
       true,
       false,
-      'info'
+      'info',
+      {
+        type: 'channel_refresh_needed',
+        params: {
+          network: integration.providerIdentifier,
+          channelName: integration.name,
+        },
+      }
     );
   }
 

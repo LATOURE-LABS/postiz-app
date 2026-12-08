@@ -449,6 +449,18 @@ export class OrganizationRepository {
     });
   }
 
+  getUserName(id: string) {
+    return this._user.model.user.findUnique({
+      where: {
+        id,
+      },
+      select: {
+        name: true,
+        email: true,
+      },
+    });
+  }
+
   // the account of an address, to write to it in its language
   getUserLanguageByEmail(email: string) {
     return this._user.model.user.findFirst({

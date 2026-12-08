@@ -542,6 +542,10 @@ model Notifications {
   organizationId String
   content        String
   link           String?
+  // what the notification is about (publish_success, publish_error...) and
+  // its values, empty for the ones that only have their text
+  type           String?
+  params         Json?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
   deletedAt      DateTime?

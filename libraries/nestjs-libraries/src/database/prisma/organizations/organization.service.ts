@@ -142,7 +142,27 @@ export class OrganizationService {
       return { addedOrg: false as const, reason: 'unavailable' as const };
     }
     await this._organizationRepository.acceptInvitation(invite.id);
+    await this.notifyMemberJoined(invite.orgId, userId);
     return { addedOrg };
+  }
+
+  // an in-app notification for the team, a failure never fails the join
+  private async notifyMemberJoined(orgId: string, userId: string) {
+    try {
+      const member = await this._organizationRepository.getUserName(userId);
+      const name = member?.name || member?.email || '';
+      await this._notificationsService.inAppNotification(
+        orgId,
+        `${name} joined the team`,
+        `${name} joined the team`,
+        false,
+        false,
+        'info',
+        { type: 'team_member_joined', params: { name } }
+      );
+    } catch (err) {
+      console.error('Could not notify the team of a new member:', err);
+    }
   }
 
   // the invitations still waiting, without the addresses already in the team

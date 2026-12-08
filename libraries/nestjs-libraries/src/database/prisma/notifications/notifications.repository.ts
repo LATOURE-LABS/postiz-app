@@ -36,11 +36,18 @@ export class NotificationsRepository {
     };
   }
 
-  async createNotification(organizationId: string, content: string) {
+  async createNotification(
+    organizationId: string,
+    content: string,
+    details?: { type: string; params?: Record<string, any> }
+  ) {
     await this._notifications.model.notifications.create({
       data: {
         organizationId,
         content,
+        ...(details
+          ? { type: details.type, params: details.params || undefined }
+          : {}),
       },
     });
   }
@@ -119,6 +126,8 @@ export class NotificationsRepository {
         select: {
           createdAt: true,
           content: true,
+          type: true,
+          params: true,
         },
       }),
     };

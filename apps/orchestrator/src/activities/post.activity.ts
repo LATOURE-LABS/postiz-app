@@ -6,6 +6,7 @@ import {
 } from 'nestjs-temporal-core';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import {
+  NotificationDetails,
   NotificationService,
   NotificationType,
 } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
@@ -126,7 +127,7 @@ export class PostActivity {
 
       await this._temporalService.client
         .getRawClient()
-        .workflow.signalWithStart('postWorkflowV112', {
+        .workflow.signalWithStart('postWorkflowV113', {
           workflowId: `post_${post.id}`,
           taskQueue: 'main',
           signal: 'poke',
@@ -555,6 +556,28 @@ export class PostActivity {
       sendEmail,
       digest,
       type
+    );
+  }
+
+  // the same notification with what it is about (post workflow v1.1.3 on)
+  @ActivityMethod()
+  async inAppNotificationWithType(
+    orgId: string,
+    subject: string,
+    message: string,
+    sendEmail: boolean,
+    digest: boolean,
+    type: NotificationType,
+    details: NotificationDetails
+  ) {
+    await this._notificationService.inAppNotification(
+      orgId,
+      subject,
+      message,
+      sendEmail,
+      digest,
+      type,
+      details
     );
   }
 

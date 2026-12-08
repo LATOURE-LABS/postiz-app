@@ -76,8 +76,27 @@ export interface AnalyticsBreakdown {
   values: Array<{ label: string; total: string }>;
 }
 
+// What a metric measures, the same for every provider whatever its label
+export type AnalyticsKey =
+  | 'impressions'
+  | 'reach'
+  | 'views'
+  | 'video_views'
+  | 'likes'
+  | 'comments'
+  | 'shares'
+  | 'saves'
+  | 'clicks'
+  | 'followers'
+  | 'new_followers'
+  | 'engagement'
+  | 'engagement_rate'
+  | 'profile_views'
+  | 'reactions';
+
 export interface AnalyticsData {
   label: string;
+  key?: AnalyticsKey; // Stable id of the metric, left out when none matches
   data: Array<{ total: string; date: string }>;
   percentageChange: number;
   average?: boolean; // averaged instead of summed, and shown with a %

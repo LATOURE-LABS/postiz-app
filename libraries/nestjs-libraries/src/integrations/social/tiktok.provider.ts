@@ -1070,6 +1070,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
         if (userStats.follower_count !== undefined) {
           result.push({
             label: 'Followers',
+            key: 'followers',
             percentageChange: 0,
             aggregation: 'latest',
             data: [{ total: String(userStats.follower_count), date: today }],
@@ -1088,6 +1089,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
         if (userStats.likes_count !== undefined) {
           result.push({
             label: 'Total Likes',
+            key: 'likes',
             percentageChange: 0,
             aggregation: 'latest',
             data: [{ total: String(userStats.likes_count), date: today }],
@@ -1156,6 +1158,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
 
           result.push({
             label: 'Views',
+            key: 'views',
             percentageChange: 0,
             aggregation: 'latest',
             data: [{ total: String(totalViews), date: today }],
@@ -1170,6 +1173,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
 
           result.push({
             label: 'Recent Comments',
+            key: 'comments',
             percentageChange: 0,
             aggregation: 'latest',
             data: [{ total: String(totalComments), date: today }],
@@ -1177,6 +1181,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
 
           result.push({
             label: 'Recent Shares',
+            key: 'shares',
             percentageChange: 0,
             aggregation: 'latest',
             data: [{ total: String(totalShares), date: today }],
@@ -1351,6 +1356,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
       if (video.view_count !== undefined) {
         result.push({
           label: 'Views',
+          key: 'views',
           percentageChange: 0,
           data: [{ total: String(video.view_count), date: today }],
         });
@@ -1359,6 +1365,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
       if (video.like_count !== undefined) {
         result.push({
           label: 'Likes',
+          key: 'likes',
           percentageChange: 0,
           data: [{ total: String(video.like_count), date: today }],
         });
@@ -1367,6 +1374,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
       if (video.comment_count !== undefined) {
         result.push({
           label: 'Comments',
+          key: 'comments',
           percentageChange: 0,
           data: [{ total: String(video.comment_count), date: today }],
         });
@@ -1375,6 +1383,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
       if (video.share_count !== undefined) {
         result.push({
           label: 'Shares',
+          key: 'shares',
           percentageChange: 0,
           data: [{ total: String(video.share_count), date: today }],
         });

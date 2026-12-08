@@ -477,6 +477,7 @@ export class PostsService {
         analytics: Array.isArray(analytics)
           ? analytics.map((metric) => ({
               label: metric.label,
+              ...(metric.key ? { key: metric.key } : {}),
               total: metric.total ?? String(metric.data?.[0]?.total ?? ''),
               ...(metric.average ? { average: true } : {}),
               ...(metric.ratio ? { ratio: true } : {}),

@@ -2,6 +2,7 @@ import { brandName } from '@gitroom/helpers/utils/brand';
 import {
   AnalyticsBreakdown,
   AnalyticsData,
+  AnalyticsKey,
   AuthTokenDetails,
   AutomationComment,
   AutomationEvent,
@@ -1169,6 +1170,14 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
             : d.name === 'page_daily_follows'
             ? 'Page followers'
             : 'Media views',
+        key:
+          d.name === 'page_total_media_view_unique'
+            ? ('reach' as const)
+            : d.name === 'page_post_engagements'
+            ? ('engagement' as const)
+            : d.name === 'page_daily_follows'
+            ? ('new_followers' as const)
+            : ('views' as const),
         percentageChange: 5,
         // daily unique viewers double count when days are added
         aggregation:
@@ -1224,16 +1233,19 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
         if (value === undefined) continue;
 
         let label = '';
+        let key: AnalyticsKey | undefined;
         let total = '';
         let breakdowns: AnalyticsBreakdown[] = [];
 
         switch (metric.name) {
           case 'post_total_media_view_unique':
             label = 'Impressions';
+            key = 'reach';
             total = String(value);
             break;
           case 'post_clicks':
             label = 'Clicks';
+            key = 'clicks';
             total = String(value);
             break;
           case 'post_clicks_by_type':
@@ -1254,6 +1266,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
                 value as Record<string, number>
               ).reduce((sum: number, v: number) => sum + v, 0);
               label = 'Reactions';
+              key = 'reactions';
               total = String(totalReactions);
               breakdowns = this.toBreakdown('Reaction', value, reactionNames);
             }
@@ -1263,6 +1276,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
         if (label) {
           result.push({
             label,
+            ...(key ? { key } : {}),
             percentageChange: 0,
             ...(breakdowns.length ? { breakdowns } : {}),
             data: [{ total, date: today }],
@@ -1331,16 +1345,19 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
         if (value === undefined) continue;
 
         let label = '';
+        let key: AnalyticsKey | undefined;
         let total = '';
         let breakdowns: AnalyticsBreakdown[] = [];
 
         switch (metric.name) {
           case 'total_video_views':
             label = 'Views';
+            key = 'video_views';
             total = String(value);
             break;
           case 'fb_reels_total_plays':
             label = 'Plays';
+            key = 'video_views';
             total = String(value);
             break;
           case 'total_video_reactions_by_type_total':
@@ -1351,6 +1368,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
                 value as Record<string, number>
               ).reduce((sum: number, v: number) => sum + v, 0);
               label = 'Reactions';
+              key = 'reactions';
               total = String(totalReactions);
               breakdowns = this.toBreakdown('Reaction', value, reactionNames);
             }
@@ -1362,6 +1380,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
                 value as Record<string, number>
               ).reduce((sum: number, v: number) => sum + v, 0);
               label = 'Engagement';
+              key = 'engagement';
               total = String(totalActions);
               breakdowns = this.toBreakdown('Action', value);
             }
@@ -1371,6 +1390,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
         if (label) {
           result.push({
             label,
+            ...(key ? { key } : {}),
             percentageChange: 0,
             ...(breakdowns.length ? { breakdowns } : {}),
             data: [{ total, date: today }],

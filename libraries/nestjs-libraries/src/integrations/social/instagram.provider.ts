@@ -1,5 +1,6 @@
 import {
   AnalyticsData,
+  AnalyticsKey,
   AuthTokenDetails,
   AutomationComment,
   AutomationEvent,
@@ -1249,6 +1250,28 @@ export class InstagramProvider
     ];
   }
 
+  // The stable key of an insights metric, the account and the post ones
+  private metricKey(name: string): AnalyticsKey | undefined {
+    const keys: Record<string, AnalyticsKey> = {
+      views: 'views',
+      reach: 'reach',
+      likes: 'likes',
+      comments: 'comments',
+      shares: 'shares',
+      saves: 'saves',
+      saved: 'saves',
+      engagement: 'engagement',
+      total_interactions: 'engagement',
+      // new followers of each day
+      follower_count: 'new_followers',
+      follows: 'new_followers',
+      followers: 'followers',
+      profile_visits: 'profile_views',
+      profile_views: 'profile_views',
+    };
+    return keys[name];
+  }
+
   private setTitle(name: string) {
     switch (name) {
       case 'likes': {
@@ -1376,6 +1399,7 @@ export class InstagramProvider
     analytics.push(
       ...(data?.map((d: any) => ({
         label: this.setTitle(d.name),
+        key: this.metricKey(d.name),
         percentageChange: 5,
         // reach counts unique accounts per day, new followers add up
         aggregation: d.name === 'reach' ? 'average' : 'sum',
@@ -1389,6 +1413,7 @@ export class InstagramProvider
     analytics.push(
       ...[...(data2 || []), ...(data3 || [])].map((d: any) => ({
         label: this.setTitle(d.name),
+        key: this.metricKey(d.name),
         percentageChange: 5,
         data: [
           {
@@ -1412,6 +1437,7 @@ export class InstagramProvider
         if (!card && create) {
           card = {
             label: this.setTitle(d.name),
+            key: this.metricKey(d.name),
             percentageChange: 5,
             data: [
               {
@@ -1693,8 +1719,10 @@ export class InstagramProvider
         }
 
         if (label) {
+          const key = this.metricKey(metric.name);
           result.push({
             label,
+            ...(key ? { key } : {}),
             percentageChange: 0,
             ...(average ? { average } : {}),
             data: [{ total: String(total), date: today }],

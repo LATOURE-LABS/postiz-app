@@ -1,5 +1,6 @@
 import {
   AnalyticsData,
+  AnalyticsKey,
   AuthTokenDetails,
   PostDetails,
   PostResponse,
@@ -17,6 +18,20 @@ import { timer } from '@gitroom/helpers/utils/timer';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
 import { BadBody } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+
+// The stable key of each page and post metric. Engagement is a 0-1 rate,
+// paid follower gains have no key of their own.
+const analyticsKeys: Record<string, AnalyticsKey> = {
+  'Page Views': 'profile_views',
+  'Organic Followers': 'new_followers',
+  Impressions: 'impressions',
+  'Unique Impressions': 'reach',
+  Clicks: 'clicks',
+  Likes: 'likes',
+  Comments: 'comments',
+  Shares: 'shares',
+  Engagement: 'engagement_rate',
+};
 
 @Rules(
   'LinkedIn can have maximum one attachment when selecting video, when choosing a carousel on LinkedIn minimum amount of attachment must be two, and only pictures, if uploading a video, LinkedIn can have only one attachment'
@@ -483,6 +498,7 @@ export class LinkedinPageProvider
 
     return Object.keys(analytics).map((key) => ({
       label: key,
+      ...(analyticsKeys[key] ? { key: analyticsKeys[key] } : {}),
       data: analytics[
         key as 'Page Views' | 'Organic Followers' | 'Paid Followers'
       ],
@@ -613,6 +629,7 @@ export class LinkedinPageProvider
       .filter(([_, data]) => data.length > 0)
       .map(([label, data]) => ({
         label,
+        ...(analyticsKeys[label] ? { key: analyticsKeys[label] } : {}),
         data,
         percentageChange: 0,
         // engagement is a 0-1 ratio

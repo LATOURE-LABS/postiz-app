@@ -294,6 +294,33 @@ export class MediaService {
     });
   }
 
+  // One batch of the files saved before the previews, in id order from
+  // `after`: an image gets the preview of its file, a video the one of its
+  // thumbnail. Run again with `next` until it is null; a file whose preview
+  // can't be made stays without and is not tried again in the same pass
+  async createMissingPreviews(limit: number, after?: string) {
+    const media = await this._mediaRepository.getMissingPreviews(limit, after);
+    let created = 0;
+    for (const file of media) {
+      const video =
+        file.type === 'video' || mediaType(file.name) === 'video';
+      const source = video ? file.thumbnail : file.path;
+      if (!source) {
+        continue;
+      }
+      const preview = await this.createPreview(source);
+      if (preview) {
+        await this._mediaRepository.setPreview(file.id, preview);
+        created++;
+      }
+    }
+    return {
+      processed: media.length,
+      created,
+      next: media.length === limit ? media[media.length - 1].id : null,
+    };
+  }
+
   // Saves an upload and, when a normalizer is configured, hands it to the
   // processing workflow; the caller polls getMediaStatus until it is ready
   async saveUploadedFile(

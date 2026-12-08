@@ -197,6 +197,40 @@ export class MediaRepository {
     });
   }
 
+  // One page of the files without a preview that can have one: the images
+  // and the files with a thumbnail, in id order from `afterId`
+  getMissingPreviews(take: number, afterId?: string) {
+    return this._media.model.media.findMany({
+      where: {
+        ...(afterId ? { id: { gt: afterId } } : {}),
+        preview: null,
+        deletedAt: null,
+        status: { not: 'processing' },
+        OR: [{ type: 'image' }, { thumbnail: { not: null } }],
+      },
+      orderBy: {
+        id: 'asc',
+      },
+      take,
+      select: {
+        id: true,
+        name: true,
+        path: true,
+        type: true,
+        thumbnail: true,
+        fileSize: true,
+      },
+    });
+  }
+
+  setPreview(id: string, preview: string) {
+    return this._media.model.media.update({
+      where: { id },
+      data: { preview },
+      select: { id: true },
+    });
+  }
+
   async getMedia(
     org: string,
     page: number,

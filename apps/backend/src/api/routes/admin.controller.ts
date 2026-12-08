@@ -5,6 +5,7 @@ import {
   Get,
   HttpException,
   Param,
+  Post,
   Put,
   Query,
 } from '@nestjs/common';
@@ -31,6 +32,7 @@ import {
 } from '@gitroom/nestjs-libraries/database/prisma/ai-usage/ai-usage.service';
 import { AiSettingsDto } from '@gitroom/nestjs-libraries/dtos/admin/ai-settings.dto';
 import dayjs from 'dayjs';
+import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
 
 @ApiTags('Admin')
 @Controller('/admin')
@@ -41,7 +43,8 @@ export class AdminController {
     private _providerAvailabilityService: ProviderAvailabilityService,
     private _adminClientsService: AdminClientsService,
     private _paymentService: PaymentService,
-    private _aiUsageService: AiUsageService
+    private _aiUsageService: AiUsageService,
+    private _mediaService: MediaService
   ) {}
 
   private assertSuperAdmin(user: User) {
@@ -204,5 +207,22 @@ export class AdminController {
   ) {
     this.assertSuperAdmin(user);
     return this._aiUsageService.updateSettings(body);
+  }
+
+  // Makes the previews of the files saved before they existed, one batch
+  // (`limit`, 50 by default, 200 at most) from the `after` id. Call again
+  // with the returned `next` until it is null; files that already have
+  // their preview are never touched, so a run can be repeated
+  @Post('/media/previews')
+  createMissingPreviews(
+    @GetUserFromRequest() user: User,
+    @Query('limit') limit?: string,
+    @Query('after') after?: string
+  ) {
+    this.assertSuperAdmin(user);
+    return this._mediaService.createMissingPreviews(
+      Math.min(Math.max(parseInt(limit || '', 10) || 50, 1), 200),
+      after || undefined
+    );
   }
 }

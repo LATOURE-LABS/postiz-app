@@ -314,22 +314,28 @@ export class UsersController {
     @Body('org') org: string,
     @Res({ passthrough: true }) response: Response
   ) {
-    const getOrgFromCookie = this._authService.getOrgFromCookie(org);
+    // { id } of the organization joined; otherwise id null and the reason:
+    // invalid, expired, cancelled, used, unavailable, or already_member
+    // (with the organizationId the user is already in)
+    const { invite, reason } = this._authService.readInvitation(org);
 
-    if (!getOrgFromCookie) {
-      return response.status(200).json({ id: null });
+    if (!invite) {
+      return response.status(200).json({ id: null, reason: reason || 'invalid' });
     }
 
-    const addedOrg = await this._orgService.addUserToOrg(
-      user.id,
-      getOrgFromCookie.id,
-      getOrgFromCookie.orgId,
-      getOrgFromCookie.role
-    );
+    const joined = await this._orgService.joinWithInvitation(user.id, invite);
 
-    response.status(200).json({
-      id: typeof addedOrg !== 'boolean' ? addedOrg.organizationId : null,
-    });
+    if (!joined.addedOrg) {
+      return response.status(200).json({
+        id: null,
+        reason: joined.reason,
+        ...(joined.reason === 'already_member'
+          ? { organizationId: invite.orgId }
+          : {}),
+      });
+    }
+
+    response.status(200).json({ id: joined.addedOrg.organizationId });
   }
 
   @Get('/organizations')

@@ -3,7 +3,11 @@ import { Provider, User } from '@prisma/client';
 import { CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
 import { LoginUserDto } from '@gitroom/nestjs-libraries/dtos/auth/login.user.dto';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
-import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
+import {
+  Invitation,
+  InvitationRefusal,
+  OrganizationService,
+} from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { AuthService as AuthChecker } from '@gitroom/helpers/auth/auth.service';
 import { AuthProviderManager } from '@gitroom/backend/services/auth/providers/providers.manager';
 import dayjs from 'dayjs';
@@ -42,9 +46,13 @@ export class AuthService {
     body: CreateOrgUserDto | LoginUserDto,
     ip: string,
     userAgent: string,
-    addToOrg?: boolean | { orgId: string; role: 'USER' | 'ADMIN'; id: string },
+    addToOrg?: boolean | Invitation,
     pixel?: ReturnType<TrackService['identify']>
-  ) {
+  ): Promise<{
+    jwt: string;
+    addedOrg: Awaited<ReturnType<OrganizationService['addUserToOrg']>>;
+    invitation?: InvitationRefusal;
+  }> {
     if (provider === Provider.LOCAL) {
       if (process.env.DISALLOW_PLUS && body.email.includes('+')) {
         throw new Error('Email with plus sign is not allowed');
@@ -62,29 +70,22 @@ export class AuthService {
           throw new Error('Registration is disabled');
         }
 
-        const create = await this._organizationService.createOrgAndUser(
+        const { user: newUser } = await this.createUser(
           body,
           ip,
-          userAgent
+          userAgent,
+          addToOrg
         );
 
         this._attributionService
-          .lead(create.users[0].user, body.attribution)
+          .lead(newUser, body.attribution)
           .catch((err) => {});
 
-        this.trackRegistration(create.users[0].user, ip, userAgent, pixel);
+        this.trackRegistration(newUser, ip, userAgent, pixel);
 
-        const addedOrg =
-          addToOrg && typeof addToOrg !== 'boolean'
-            ? await this._organizationService.addUserToOrg(
-                create.users[0].user.id,
-                addToOrg.id,
-                addToOrg.orgId,
-                addToOrg.role
-              )
-            : false;
+        const joined = await this.joinInvitedOrg(newUser.id, addToOrg);
 
-        const obj = { addedOrg, jwt: await this.jwt(create.users[0].user) };
+        const obj = { ...joined, jwt: await this.jwt(newUser) };
         await this._emailService.sendEmailSync(
           body.email,
           'Activate your account',
@@ -104,21 +105,13 @@ export class AuthService {
       // unactivated. Activation remains required to actually use it: the throw
       // below (and the auth middleware) keep an unactivated user out until they
       // verify their email.
-      const addedOrg =
-        addToOrg && typeof addToOrg !== 'boolean'
-          ? await this._organizationService.addUserToOrg(
-              user.id,
-              addToOrg.id,
-              addToOrg.orgId,
-              addToOrg.role
-            )
-          : false;
+      const joined = await this.joinInvitedOrg(user.id, addToOrg);
 
       if (!user.activated) {
         throw new Error('User is not activated');
       }
 
-      return { addedOrg, jwt: await this.jwt(user) };
+      return { ...joined, jwt: await this.jwt(user) };
     }
 
     const user = await this.loginOrRegisterProvider(
@@ -126,47 +119,89 @@ export class AuthService {
       body as CreateOrgUserDto,
       ip,
       userAgent,
-      pixel
+      pixel,
+      addToOrg
     );
 
-    const addedOrg =
-      addToOrg && typeof addToOrg !== 'boolean'
-        ? await this._organizationService.addUserToOrg(
-            user.id,
-            addToOrg.id,
-            addToOrg.orgId,
-            addToOrg.role
-          )
-        : false;
-    return { addedOrg, jwt: await this.jwt(user) };
+    const joined = await this.joinInvitedOrg(user.id, addToOrg);
+    return { ...joined, jwt: await this.jwt(user) };
   }
 
-  public getOrgFromCookie(cookie?: string) {
-    if (!cookie) {
-      return false;
+  // Joins the organization of a team invitation, or says why it cannot
+  private async joinInvitedOrg(userId: string, addToOrg?: boolean | Invitation) {
+    if (!addToOrg || typeof addToOrg === 'boolean') {
+      return { addedOrg: false as const };
+    }
+    const { addedOrg, reason } =
+      await this._organizationService.joinWithInvitation(userId, addToOrg);
+    return { addedOrg, ...(reason ? { invitation: reason } : {}) };
+  }
+
+  // A new account with its own organization (named after `company`), or,
+  // without company, only the account: it joins the organization of its
+  // invitation, which must still be valid
+  private async createUser(
+    body: Omit<CreateOrgUserDto, 'providerToken'> & { providerId?: string },
+    ip: string,
+    userAgent: string,
+    addToOrg?: boolean | Invitation
+  ) {
+    if (body.company) {
+      const create = await this._organizationService.createOrgAndUser(
+        body,
+        ip,
+        userAgent
+      );
+      return { user: create.users[0].user, organizationId: create.id };
+    }
+
+    if (!addToOrg || typeof addToOrg === 'boolean') {
+      throw new Error('A company name is required');
+    }
+
+    if (await this._organizationService.invitationRefusal(undefined, addToOrg)) {
+      throw new Error('This invitation link is not valid anymore');
+    }
+
+    return {
+      user: await this._organizationService.createUser(body, ip, userAgent),
+      organizationId: undefined as string | undefined,
+    };
+  }
+
+  // The team invitation of a link (the `org` parameter), or why it cannot be
+  // read: a token that is not ours, or a link past its time limit
+  public readInvitation(token?: string): {
+    invite?: Invitation;
+    reason?: 'invalid' | 'expired';
+  } {
+    if (!token) {
+      return {};
     }
 
     try {
-      const getOrg: any = AuthChecker.verifyJWT(cookie);
+      const getOrg: any = AuthChecker.verifyJWT(token);
       if (
-        typeof getOrg.orgId !== 'string' ||
-        typeof getOrg.id !== 'string' ||
+        typeof getOrg?.orgId !== 'string' ||
+        typeof getOrg?.id !== 'string' ||
         !['USER', 'ADMIN'].includes(getOrg.role) ||
-        !getOrg.timeLimit ||
-        dayjs(getOrg.timeLimit).isBefore(dayjs())
+        !getOrg.timeLimit
       ) {
-        return false;
+        return { reason: 'invalid' };
       }
 
-      return getOrg as {
-        email: string;
-        role: 'USER' | 'ADMIN';
-        orgId: string;
-        id: string;
-      };
+      if (dayjs(getOrg.timeLimit).isBefore(dayjs())) {
+        return { reason: 'expired' };
+      }
+
+      return { invite: getOrg as Invitation };
     } catch (err) {
-      return false;
+      return { reason: 'invalid' };
     }
+  }
+
+  public getOrgFromCookie(cookie?: string) {
+    return this.readInvitation(cookie).invite || false;
   }
 
   private async loginOrRegisterProvider(
@@ -174,7 +209,8 @@ export class AuthService {
     body: CreateOrgUserDto,
     ip: string,
     userAgent: string,
-    pixel?: ReturnType<TrackService['identify']>
+    pixel?: ReturnType<TrackService['identify']>,
+    addToOrg?: boolean | Invitation
   ) {
     const providerInstance = this._providerManager.getProvider(provider);
     const providerToken = await this.loadProviderToken(
@@ -199,7 +235,7 @@ export class AuthService {
       throw new Error('Registration is disabled');
     }
 
-    const create = await this._organizationService.createOrgAndUser(
+    const { user: newUser, organizationId } = await this.createUser(
       {
         company: body.company,
         email: providerUser.email,
@@ -209,7 +245,8 @@ export class AuthService {
         datafast_visitor_id: body.datafast_visitor_id,
       },
       ip,
-      userAgent
+      userAgent,
+      addToOrg
     );
 
     this._track('register', providerUser.email, body.datafast_visitor_id).catch(
@@ -217,22 +254,23 @@ export class AuthService {
     );
 
     this._attributionService
-      .lead(create.users[0].user, body.attribution)
+      .lead(newUser, body.attribution)
       .catch((err) => {});
 
-    this.trackRegistration(create.users[0].user, ip, userAgent, pixel);
+    this.trackRegistration(newUser, ip, userAgent, pixel);
 
     await NewsletterService.register(providerUser.email);
 
     try {
-      if (providerInstance?.postRegistration) {
-        await providerInstance.postRegistration(providerToken, create.id);
+      // an account that only joins an organization has none of its own
+      if (organizationId && providerInstance?.postRegistration) {
+        await providerInstance.postRegistration(providerToken, organizationId);
       }
     } catch (err) {
       // Don't fail registration if postRegistration fails
     }
 
-    return create.users[0].user;
+    return newUser;
   }
 
   private async storeProviderToken(provider: string, token: string) {

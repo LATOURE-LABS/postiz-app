@@ -2,6 +2,7 @@ import {
   IsDefined,
   IsEmail,
   IsIn,
+  IsOptional,
   IsString,
   MinLength,
   ValidateIf,
@@ -37,4 +38,9 @@ export class LoginUserDto {
   email: string;
 
   datafast_visitor_id: string;
+
+  // a team invitation token, like the `org` cookie
+  @IsOptional()
+  @IsString()
+  org?: string;
 }

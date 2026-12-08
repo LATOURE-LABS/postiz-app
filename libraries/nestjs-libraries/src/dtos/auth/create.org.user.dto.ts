@@ -41,11 +41,18 @@ export class CreateOrgUserDto {
   @ValidateIf((o) => !o.providerToken)
   email: string;
 
+  // the organization made for the account; it can be left out with a team
+  // invitation, the account then only joins the inviting organization
+  @IsOptional()
   @IsString()
-  @IsDefined()
   @MinLength(3)
   @MaxLength(128)
-  company: string;
+  company?: string;
+
+  // a team invitation token, like the `org` cookie
+  @IsOptional()
+  @IsString()
+  org?: string;
 
   datafast_visitor_id: string;
 

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -64,11 +65,27 @@ export class AuthController {
     @RealIP() ip: string,
     @UserAgent() userAgent: string
   ) {
-    try {
-      const getOrgFromCookie = this._authService.getOrgFromCookie(
-        req?.cookies?.org
-      );
+    // a team invitation, in the body or in the `org` cookie
+    const invitation = this._authService.readInvitation(
+      body.org || req?.cookies?.org
+    );
 
+    // the company names the organization made for the account, only an
+    // invited account can do without one
+    if (!body.company && invitation.reason) {
+      response
+        .status(400)
+        .type('text/plain')
+        .send('This invitation link is not valid anymore');
+      return;
+    }
+    if (!body.company && !invitation.invite) {
+      throw new BadRequestException([
+        'company must be longer than or equal to 3 characters',
+      ]);
+    }
+
+    try {
       // the web app runs the ads pixels: the visitor and ad click ids of the
       // sign-up, its event id goes back to the browser pixels
       const pixel = body.trackSignup
@@ -76,21 +93,23 @@ export class AuthController {
         : undefined;
       const track = pixel ? { track: pixel.uniqueId } : {};
 
-      const { jwt, addedOrg } = await this._authService.routeAuth(
+      const result = await this._authService.routeAuth(
         body.provider,
         body,
         ip,
         userAgent,
-        getOrgFromCookie,
+        invitation.invite || false,
         pixel
       );
+      const { jwt, addedOrg } = result;
+      const joined = this.joinedOrg(invitation, result);
 
       const activationRequired =
         body.provider === 'LOCAL' && this._emailService.hasProvider();
 
       if (activationRequired) {
         response.header('activate', 'true');
-        response.status(200).json({ activate: true, ...track });
+        response.status(200).json({ activate: true, ...joined, ...track });
         return;
       }
 
@@ -132,6 +151,7 @@ export class AuthController {
       response.header('onboarding', 'true');
       response.status(200).json({
         register: true,
+        ...joined,
         ...track,
       });
     } catch (e: any) {
@@ -148,17 +168,19 @@ export class AuthController {
     @UserAgent() userAgent: string
   ) {
     try {
-      const getOrgFromCookie = this._authService.getOrgFromCookie(
-        req?.cookies?.org
+      // a team invitation, in the body or in the `org` cookie
+      const invitation = this._authService.readInvitation(
+        body.org || req?.cookies?.org
       );
 
-      const { jwt, addedOrg } = await this._authService.routeAuth(
+      const result = await this._authService.routeAuth(
         body.provider,
         body,
         ip,
         userAgent,
-        getOrgFromCookie
+        invitation.invite || false
       );
+      const { jwt, addedOrg } = result;
 
       response.cookie('auth', jwt, {
         domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
@@ -197,10 +219,28 @@ export class AuthController {
       response.header('reload', 'true');
       response.status(200).json({
         login: true,
+        ...this.joinedOrg(invitation, result),
       });
     } catch (e: any) {
       response.status(400).type('text/plain').send(e.message);
     }
+  }
+
+  // With a team invitation: the organization joined (null when it was not),
+  // and why it was not when an invitation was given
+  private joinedOrg(
+    invitation: ReturnType<AuthService['readInvitation']>,
+    result: Awaited<ReturnType<AuthService['routeAuth']>>
+  ) {
+    const joinedOrg =
+      typeof result.addedOrg !== 'boolean' && result.addedOrg?.organizationId
+        ? result.addedOrg.organizationId
+        : null;
+    const reason = invitation.reason || result.invitation;
+    return {
+      joinedOrg,
+      ...(!joinedOrg && reason ? { invitation: reason } : {}),
+    };
   }
 
   @Post('/forgot')

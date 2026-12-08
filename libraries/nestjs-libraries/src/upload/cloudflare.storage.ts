@@ -243,6 +243,25 @@ class CloudflareStorage implements IUploadProvider {
     );
   }
 
+  // Only a public URL of this bucket names one of its keys
+  async readBuffer(filePath: string, maxBytes: number) {
+    if (!filePath.startsWith(this._uploadUrl + '/')) {
+      return null;
+    }
+    const { Body, ContentLength } = await this._client.send(
+      new GetObjectCommand({
+        Bucket: this._bucketName,
+        Key: filePath.slice(this._uploadUrl.length + 1),
+      })
+    );
+    if (!Body || (ContentLength || 0) > maxBytes) {
+      // @ts-ignore
+      Body?.destroy?.();
+      return null;
+    }
+    return Buffer.from(await Body.transformToByteArray());
+  }
+
   // Accepts either the public URL or the bare key
   async removeFile(filePath: string): Promise<void> {
     const fileName = filePath.split('/').pop();

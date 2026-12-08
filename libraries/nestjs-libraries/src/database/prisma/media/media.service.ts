@@ -24,9 +24,11 @@ import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import {
   getMaxSize,
+  imagePreview,
   UploadedMediaInfo,
   uploadStreamToStorage,
 } from '@gitroom/nestjs-libraries/upload/custom.upload.validation';
+import { Readable } from 'stream';
 
 // What every upload is normalized to before a provider ever sees it. The
 // service applies exactly these, so a platform-specific need belongs in the
@@ -97,6 +99,10 @@ const mediaType = (name: string, mimetype?: string) => {
   }
   return 'other';
 };
+
+// The largest file a preview is made from, an image sent in several parts
+// can be larger than the 10 MB of a simple upload
+const PREVIEW_SOURCE_MAX_BYTES = 50 * 1024 * 1024;
 
 // Formats a post can carry without normalization; anything else only exists to be converted
 const USABLE_AS_IS = new Set([
@@ -209,27 +215,58 @@ export class MediaService {
   }
 
   // `info` is what the upload learned of the file (content type, size,
-  // dimensions); the type is told from the name without it
-  saveFile(
+  // dimensions, the bytes of an image); the type is told from the name
+  // without it. An image gets its preview, read back from the storage when
+  // the upload did not keep its bytes
+  async saveFile(
     org: string,
     fileName: string,
     filePath: string,
     originalName?: string,
     info: UploadedMediaInfo = {}
   ) {
+    const type = mediaType(fileName, info.mimetype);
     return this._mediaRepository.saveFile(
       org,
       fileName,
       filePath,
       originalName,
       {
-        type: mediaType(fileName, info.mimetype),
+        type,
         size: info.size,
         width: info.width,
         height: info.height,
         duration: info.duration,
+        preview:
+          type === 'image'
+            ? await this.createPreview(filePath, info.bytes)
+            : null,
       }
     );
+  }
+
+  // Stores a small WebP of an image (the file at `source` or its `bytes`)
+  // and returns its path. Null when it can't be made: a file is never
+  // refused because of its preview
+  async createPreview(source: string, bytes?: Buffer) {
+    try {
+      const original =
+        bytes ||
+        (await this.storage.readBuffer?.(source, PREVIEW_SOURCE_MAX_BYTES));
+      const preview = original ? await imagePreview(original) : null;
+      if (!preview) {
+        return null;
+      }
+      const uploaded = await this.storage.uploadStream(
+        Readable.from(preview),
+        'image/webp',
+        'webp'
+      );
+      return uploaded.path;
+    } catch (err) {
+      console.error(`Could not make the preview of ${source}:`, err);
+      return null;
+    }
   }
 
   // Saves an upload and, when a normalizer is configured, hands it to the
@@ -589,8 +626,22 @@ export class MediaService {
     };
   }
 
-  saveMediaInformation(org: string, data: SaveMediaInformationDto) {
-    return this._mediaRepository.saveMediaInformation(org, data);
+  // A video's preview is made from its thumbnail, again when it changes
+  async saveMediaInformation(org: string, data: SaveMediaInformationDto) {
+    const media = await this._mediaRepository.getMediaOfOrganization(
+      org,
+      data.id
+    );
+    const video =
+      !!media && (media.type === 'video' || mediaType(media.name) === 'video');
+    const preview = !video
+      ? undefined
+      : !data.thumbnail
+      ? null
+      : data.thumbnail === media.thumbnail && media.preview
+      ? undefined
+      : await this.createPreview(data.thumbnail);
+    return this._mediaRepository.saveMediaInformation(org, data, preview);
   }
 
   getVideoOptions() {

@@ -245,6 +245,9 @@ model Media {
   width              Int?
   height             Int?
   duration           Float?
+  // a small WebP of the image (or of a video's thumbnail) for the lists,
+  // in the same storage as path; empty when it could not be made
+  preview            String?
   status             String              @default("ready")
   processingError    String?
   organization       Organization        @relation(fields: [organizationId], references: [id])

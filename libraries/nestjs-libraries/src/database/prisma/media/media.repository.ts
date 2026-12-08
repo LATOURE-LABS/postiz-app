@@ -17,6 +17,7 @@ export class MediaRepository {
       width?: number;
       height?: number;
       duration?: number;
+      preview?: string | null;
     }
   ) {
     return this._media.model.media.create({
@@ -36,6 +37,7 @@ export class MediaRepository {
               width: info.width || null,
               height: info.height || null,
               duration: info.duration || null,
+              preview: info.preview || null,
             }
           : {}),
       },
@@ -47,6 +49,7 @@ export class MediaRepository {
         thumbnail: true,
         alt: true,
         status: true,
+        preview: true,
       },
     });
   }
@@ -129,7 +132,12 @@ export class MediaRepository {
     });
   }
 
-  saveMediaInformation(org: string, data: SaveMediaInformationDto) {
+  // `preview` is left as it is when undefined
+  saveMediaInformation(
+    org: string,
+    data: SaveMediaInformationDto,
+    preview?: string | null
+  ) {
     return this._media.model.media.update({
       where: {
         id: data.id,
@@ -139,6 +147,7 @@ export class MediaRepository {
         alt: data.alt,
         thumbnail: data.thumbnail,
         thumbnailTimestamp: data.thumbnailTimestamp,
+        ...(preview !== undefined ? { preview } : {}),
       },
       select: {
         id: true,
@@ -148,6 +157,23 @@ export class MediaRepository {
         thumbnail: true,
         path: true,
         thumbnailTimestamp: true,
+        preview: true,
+      },
+    });
+  }
+
+  getMediaOfOrganization(org: string, id: string) {
+    return this._media.model.media.findFirst({
+      where: {
+        id,
+        organizationId: org,
+      },
+      select: {
+        id: true,
+        name: true,
+        type: true,
+        thumbnail: true,
+        preview: true,
       },
     });
   }
@@ -218,6 +244,7 @@ export class MediaRepository {
         width: true,
         height: true,
         duration: true,
+        preview: true,
       },
       skip: pageNum * 18,
       take: 18,

@@ -19,6 +19,9 @@ export interface IUploadProvider {
     ext: string
   ): Promise<UploadedStream>;
   removeFile(filePath: string): Promise<void>;
+  // The bytes of a file this storage holds (its public URL), null when the
+  // path is not one of its files or the file is larger than maxBytes
+  readBuffer?(filePath: string, maxBytes: number): Promise<Buffer | null>;
   // Presigned URLs handed to the media processor, which has no storage
   // credentials; only cloud storage can mint them
   signDownloadUrl?(fileName: string): Promise<string>;

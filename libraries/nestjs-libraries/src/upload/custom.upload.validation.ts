@@ -50,10 +50,9 @@ export interface UploadedMediaInfo {
   width?: number;
   height?: number;
   duration?: number;
+  // the bytes of an image (capped at 10 MB), kept to make its preview
+  bytes?: Buffer;
 }
-
-// The first bytes of an image are enough for its dimensions in most formats
-const IMAGE_HEADER_BYTES = 512 * 1024;
 
 // The dimensions of an image from its first bytes, when its header is there
 export async function imageDimensions(head: Buffer) {
@@ -65,19 +64,52 @@ export async function imageDimensions(head: Buffer) {
   }
 }
 
-// Passes bytes through, counting them and keeping the first ones of an image
-function measureStream(keepHead: boolean) {
-  const head: Buffer[] = [];
-  let headLength = 0;
+// The longest side of a preview, in pixels
+const PREVIEW_MAX_SIDE = 480;
+
+// The size of the preview of a width x height image: its longest side at
+// most PREVIEW_MAX_SIDE, never enlarged. An EXIF orientation of 5 to 8 turns
+// the image a quarter, so its width and height swap once it is applied
+export function previewSize(width: number, height: number, orientation = 1) {
+  const [w, h] = orientation >= 5 ? [height, width] : [width, height];
+  const scale = Math.min(1, PREVIEW_MAX_SIDE / Math.max(w, h));
+  return {
+    width: Math.max(1, Math.round(w * scale)),
+    height: Math.max(1, Math.round(h * scale)),
+  };
+}
+
+// A small WebP of an image for the lists (the first frame of a GIF), its
+// EXIF orientation applied; null when the bytes are not an image sharp reads
+export async function imagePreview(bytes: Buffer): Promise<Buffer | null> {
+  try {
+    const { width, height, orientation } = await sharp(bytes).metadata();
+    if (!width || !height) {
+      return null;
+    }
+    const size = previewSize(width, height, orientation);
+    return await sharp(bytes)
+      .rotate()
+      .resize(size.width, size.height, { fit: 'fill' })
+      .webp({ quality: 75 })
+      .toBuffer();
+  } catch (err) {
+    return null;
+  }
+}
+
+// Passes bytes through, counting them and keeping those of an image (its
+// size cap bounds them) for its dimensions and its preview
+function measureStream(keepBytes: boolean) {
+  const kept: Buffer[] = [];
   const measure = {
     size: 0,
-    head: () => Buffer.concat(head),
+    bytes: () => Buffer.concat(kept),
     stream: new Transform({
       transform(chunk: Buffer, _encoding, callback) {
         measure.size += chunk.length;
-        if (keepHead && headLength < IMAGE_HEADER_BYTES) {
-          head.push(chunk);
-          headLength += chunk.length;
+        if (keepBytes) {
+          kept.push(chunk);
         }
         callback(null, chunk);
       },
@@ -132,10 +164,11 @@ export async function uploadStreamToStorage(
       detected.mime,
       detected.ext
     );
+    const bytes = image ? measure.bytes() : undefined;
     const info: UploadedMediaInfo = {
       mimetype: detected.mime,
       size: measure.size,
-      ...(image ? await imageDimensions(measure.head()) : {}),
+      ...(bytes ? { ...(await imageDimensions(bytes)), bytes } : {}),
     };
     return { ...uploaded, ext: detected.ext, info };
   } catch (err) {

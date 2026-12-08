@@ -14,6 +14,8 @@ import {
 export interface AiCallContext {
   organizationId: string;
   feature: string;
+  // the usage records of the requests made so far, still being written
+  pending?: Promise<unknown>[];
 }
 
 const aiContext = new AsyncLocalStorage<AiCallContext>();
@@ -55,7 +57,13 @@ export class AiClientService {
 
   // AI requests made inside `fn` are counted for this organization
   run<T>(organizationId: string, feature: string, fn: () => T): T {
-    return aiContext.run({ organizationId, feature }, fn);
+    return aiContext.run({ organizationId, feature, pending: [] }, fn);
+  }
+
+  // Resolves once the usage of the AI requests made so far in this request
+  // (or job) is recorded, so the credits read next include them
+  async usageRecorded() {
+    await Promise.all(aiContext.getStore()?.pending || []);
   }
 
   // the Claude model of the text features, picked in /admin/ai
@@ -342,7 +350,7 @@ export class AiClientService {
     response: Response,
     requestedModel: string
   ) {
-    response
+    const recorded = response
       .json()
       .then((body: any) =>
         this._aiUsageService.recordTokens(
@@ -354,6 +362,7 @@ export class AiClientService {
       .catch((err) =>
         Logger.error(`Could not read AI usage: ${err}`, 'AiClientService')
       );
+    context.pending?.push(recorded);
   }
 
   // message_start carries the input side, each message_delta the cumulative
@@ -375,7 +384,7 @@ export class AiClientService {
       }
     };
 
-    (async () => {
+    const recorded = (async () => {
       const reader = body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
@@ -418,6 +427,7 @@ export class AiClientService {
     })().catch((err) =>
       Logger.error(`Could not record AI usage: ${err}`, 'AiClientService')
     );
+    context.pending?.push(recorded);
   }
 
   private meterImages(
@@ -431,7 +441,7 @@ export class AiClientService {
     } catch (err) {
       // multipart bodies (edits) carry no JSON
     }
-    response
+    const recorded = response
       .json()
       .then((body: any) =>
         this._aiUsageService.recordImages(
@@ -444,5 +454,6 @@ export class AiClientService {
       .catch((err) =>
         Logger.error(`Could not read AI usage: ${err}`, 'AiClientService')
       );
+    context.pending?.push(recorded);
   }
 }

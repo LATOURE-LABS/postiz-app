@@ -27,6 +27,10 @@ const ClipsPrompt = z.object({
   ),
 });
 
+const ReworkedText = z.object({
+  text: z.string(),
+});
+
 const PostVariations = z.object({
   variations: z
     .array(z.array(z.object({ post: z.string() })))
@@ -190,6 +194,56 @@ Write in the language of the content.`,
         })
       ),
     };
+  }
+
+  // One change asked on the text of a post (the editor's writing assistant);
+  // null when Claude declined
+  async reworkText(body: {
+    action: string;
+    text?: string;
+    provider?: string;
+    instruction?: string;
+    language?: string;
+  }) {
+    const tasks: Record<string, string> = {
+      write:
+        'Write a social media post from the instruction, in the language of the instruction.',
+      rewrite:
+        'Rewrite the post with other words: same meaning, same language, about the same length.',
+      shorten:
+        'Make the post shorter: keep its main message and its language, drop the rest.',
+      lengthen:
+        'Make the post longer and more detailed, in the same language. Never invent facts (prices, dates, places, names, numbers).',
+      hashtags:
+        'Keep the post exactly as it is and add 3 to 6 relevant hashtags at its end, in the language of the post.',
+      translate: `Translate the post into this language: ${
+        body.language || 'en'
+      }. Keep its tone, line breaks, mentions, links and hashtags.`,
+      fix: 'Fix the spelling, grammar and punctuation of the post only, change nothing else, keep its language.',
+    };
+
+    const parsed = await this._aiClientService.structured(
+      ReworkedText,
+      [
+        'You are a writing assistant for social media posts.',
+        tasks[body.action] || tasks.rewrite,
+        body.provider
+          ? `The post will be published on ${body.provider}: fit its usual tone and length.`
+          : '',
+        'The post may be HTML from a rich text editor: answer in the same format, using only the tags it already uses (paragraphs stay paragraphs). Plain text stays plain text.',
+        'Answer with the post only, no comment or quotes around it.',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      [
+        body.text ? `Post:\n${body.text}` : '',
+        body.instruction ? `Instruction from the user:\n${body.instruction}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n')
+    );
+
+    return parsed?.text ?? null;
   }
 
   async generateSlidesFromText(text: string) {

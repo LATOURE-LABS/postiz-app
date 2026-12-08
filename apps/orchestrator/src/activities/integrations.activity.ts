@@ -3,13 +3,15 @@ import { Activity, ActivityMethod } from 'nestjs-temporal-core';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { Integration } from '@prisma/client';
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
+import { DailyStatsService } from '@gitroom/nestjs-libraries/database/prisma/daily-stats/daily-stats.service';
 
 @Injectable()
 @Activity()
 export class IntegrationsActivity {
   constructor(
     private _integrationService: IntegrationService,
-    private _refreshIntegrationService: RefreshIntegrationService
+    private _refreshIntegrationService: RefreshIntegrationService,
+    private _dailyStatsService: DailyStatsService
   ) {}
 
   @ActivityMethod()
@@ -26,5 +28,11 @@ export class IntegrationsActivity {
   @ActivityMethod()
   async encryptStoredTokens(afterId?: string) {
     return this._integrationService.encryptStoredTokens(afterId);
+  }
+
+  // One page of the nightly statistics, the cursor of the next one or null
+  @ActivityMethod()
+  async saveDailyStats({ cursor }: { cursor?: string }) {
+    return this._dailyStatsService.saveDailyStatsPage(cursor);
   }
 }

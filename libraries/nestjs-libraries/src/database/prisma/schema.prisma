@@ -52,6 +52,7 @@ model Organization {
   teamInvitations     TeamInvitation[]
   customerAccess      CustomerAccess[]
   inboxItemStates     InboxItemState[]
+  dailyStats          IntegrationDailyStat[]
 
   @@index([apiKey])
   @@index([streakSince])
@@ -427,6 +428,7 @@ model Integration {
   orderItems            OrderItems[]
   plugs                 Plugs[]
   posts                 Post[]
+  dailyStats            IntegrationDailyStat[]
 
   @@unique([organizationId, internalId])
   @@index([internalId])
@@ -2080,4 +2082,23 @@ enum InboxItemStatus {
   unread
   read
   done
+}
+
+// The value of a channel's metric (its stable key) for one UTC day, saved
+// each night so a past period can still be read once the platform no longer
+// gives it. A cumulative total (followers) is kept as it was that day
+model IntegrationDailyStat {
+  id             String       @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  integrationId  String
+  integration    Integration  @relation(fields: [integrationId], references: [id])
+  // YYYY-MM-DD
+  date           String
+  key            String
+  value          Float
+  createdAt      DateTime     @default(now())
+
+  @@unique([integrationId, date, key])
+  @@index([organizationId])
 }

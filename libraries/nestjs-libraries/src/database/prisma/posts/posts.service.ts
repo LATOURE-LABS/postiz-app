@@ -456,7 +456,9 @@ export class PostsService {
     for (const post of posts) {
       const analytics = await this.checkPostAnalytics(orgId, post.id, days);
 
-      let media: { path?: string; thumbnail?: string } | undefined;
+      let media:
+        | { path?: string; thumbnail?: string; preview?: string | null }
+        | undefined;
       try {
         media = JSON.parse(post.image || '[]')?.[0];
       } catch (err) {
@@ -471,7 +473,8 @@ export class PostsService {
         )
           .slice(0, 200)
           .join(''),
-        image: media?.thumbnail || media?.path || '',
+        // the small preview when the file has one, so a list stays light
+        image: media?.preview || media?.thumbnail || media?.path || '',
         publishDate: post.publishDate,
         releaseURL: post.releaseURL,
         analytics: Array.isArray(analytics)

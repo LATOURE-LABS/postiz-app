@@ -37,6 +37,7 @@ import {
 } from '@gitroom/nestjs-libraries/dtos/comments/add.comment.dto';
 import { RealIP } from 'nestjs-real-ip';
 import { CustomerAccessService } from '@gitroom/nestjs-libraries/database/prisma/customer-access/customer-access.service';
+import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 
 @ApiTags('Posts')
 @Controller('/posts')
@@ -45,7 +46,8 @@ export class PostsController {
     private _postsService: PostsService,
     private _agentGraphService: AgentGraphService,
     private _shortLinkService: ShortLinkService,
-    private _customerAccessService: CustomerAccessService
+    private _customerAccessService: CustomerAccessService,
+    private _integrationService: IntegrationService
   ) {}
 
   @Get('/:id/statistics')
@@ -405,12 +407,30 @@ export class PostsController {
   )
   async generatePosts(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Body() body: GeneratorDto,
     @Res({ passthrough: false }) res: Response
   ) {
+    // before the stream starts, so a refusal is a normal HTTP error: the
+    // voice of the customer, a customer of another organization is a 404
+    const voice = body.customerId
+      ? await this._integrationService.customerVoice(org.id, body.customerId)
+      : null;
+    if (body.customerId) {
+      await this._customerAccessService.checkCustomer(
+        { org, user },
+        body.customerId,
+        'read'
+      );
+    }
+
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     try {
-      for await (const event of this._agentGraphService.start(org.id, body)) {
+      for await (const event of this._agentGraphService.start(
+        org.id,
+        body,
+        voice
+      )) {
         res.write(JSON.stringify(event) + '\n');
       }
     } catch (err) {

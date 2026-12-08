@@ -252,8 +252,8 @@ Write in the language of the content.`,
   }
 
   // How the brand writes, given by the organization. The examples show the
-  // style only and are never copied.
-  private brandVoiceRules(
+  // style only and are never copied. Also followed by the post generator.
+  brandVoiceRules(
     voice: BrandVoice | null | undefined,
     action: string
   ): string[] {

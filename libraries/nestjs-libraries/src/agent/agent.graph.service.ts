@@ -10,6 +10,7 @@ import { GeneratorDto } from '@gitroom/nestjs-libraries/dtos/generator/generator
 import { generationError } from '@gitroom/nestjs-libraries/openai/generation.error';
 import { OpenaiService } from '@gitroom/nestjs-libraries/openai/openai.service';
 import { AiClientService } from '@gitroom/nestjs-libraries/ai/ai.client.service';
+import { BrandVoice } from '@gitroom/nestjs-libraries/dtos/integrations/customer.voice.dto';
 
 // web searches Claude may run for the research step
 const RESEARCH_SEARCHES = 3;
@@ -33,6 +34,8 @@ interface WorkflowChannelsState {
   }[];
   isPicture?: boolean;
   popularPosts?: { content: string; hook: string }[];
+  // the voice of the customer the posts are for
+  voice?: BrandVoice | null;
 }
 
 const category = z.object({
@@ -111,6 +114,7 @@ export class AgentGraphService {
         popularPosts: null,
         topic: null,
         isPicture: null,
+        voice: null,
       },
     });
 
@@ -186,7 +190,10 @@ and classify it to one of the following topics: ${allTopics
   async generateHook(state: WorkflowChannelsState) {
     const output = await this._aiClientService.structured(
       hook,
-      'You write the hooks of social media posts.',
+      [
+        'You write the hooks of social media posts.',
+        ...this._openaiService.brandVoiceRules(state.voice, 'write'),
+      ].join('\n'),
       `
         You are an assistant that gets content for a social media post, and generate only the hook.
         The hook is the 1-2 sentences of the post that will be used to grab the attention of the reader.
@@ -196,7 +203,7 @@ and classify it to one of the following topics: ${allTopics
         - Use ${state.tone === 'personal' ? '1st' : '3rd'} person mode
         - Make sure it's engaging
         - Don't be cringy
-        - Use simple english
+        - ${state.voice?.language ? 'Use simple words' : 'Use simple english'}
         - Make sure you add "\n" between the lines
         - Don't take the hook from "request of the user"
 
@@ -227,7 +234,10 @@ and classify it to one of the following topics: ${allTopics
   async generateContent(state: WorkflowChannelsState) {
     const output = await this._aiClientService.structured(
       contentZod(!!state.isPicture, state.format),
-      'You write the content of social media posts.',
+      [
+        'You write the content of social media posts.',
+        ...this._openaiService.brandVoiceRules(state.voice, 'write'),
+      ].join('\n'),
       `
         You are an assistant that gets existing hook of a social media, content and generate only the content.
         - Don't add any hashtags
@@ -246,7 +256,7 @@ and classify it to one of the following topics: ${allTopics
         - Use the hook as inspiration
         - Make sure it's engaging
         - Don't be cringy
-        - Use simple english
+        - ${state.voice?.language ? 'Use simple words' : 'Use simple english'}
         - The Content should not contain the hook
         - Try to put some call to action at the end of the post
         - Make sure you add "\n" between the lines
@@ -347,7 +357,7 @@ and classify it to one of the following topics: ${allTopics
     return { date: await this._postsService.findFreeDateTime(state.orgId) };
   }
 
-  start(orgId: string, body: GeneratorDto) {
+  start(orgId: string, body: GeneratorDto, voice?: BrandVoice | null) {
     const state = AgentGraphService.state();
     const workflow = state
       .addNode('agent', this.startCall.bind(this))
@@ -387,6 +397,7 @@ and classify it to one of the following topics: ${allTopics
         isPicture: body.isPicture,
         format: body.format,
         tone: body.tone,
+        voice: voice || null,
         orgId,
       },
       {

@@ -1,4 +1,11 @@
-import { IsBoolean, IsIn, IsString, MinLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 
 export class GeneratorDto {
   @IsString()
@@ -15,4 +22,11 @@ export class GeneratorDto {
   @IsString()
   @IsIn(['personal', 'company'])
   tone: 'personal' | 'company';
+
+  // the customer (brand) the posts are for: its voice, when it has one, is
+  // followed
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  customerId?: string;
 }

@@ -119,23 +119,25 @@ export class PublicController {
       ? await this._postsService.getPublicSiblings(posts[0])
       : [];
 
-    // the batch id only links the posts in the dashboard, it stays out of
-    // the public preview
-    return posts.map(({ childrenPost, batchId, automationId, ...p }, index) => ({
-      ...p,
-      ...(p.integration
-        ? {
-            integration: {
-              id: p.integration.id,
-              name: p.integration.name,
-              picture: p.integration.picture,
-              providerIdentifier: p.integration.providerIdentifier,
-              profile: p.integration.profile,
-            },
-          }
-        : {}),
-      ...(index === 0 ? { siblings } : {}),
-    }));
+    // the batch id only links the posts in the dashboard, and the publishing
+    // error is an internal trace: both stay out of the public preview
+    return posts.map(
+      ({ childrenPost, batchId, automationId, error, ...p }, index) => ({
+        ...p,
+        ...(p.integration
+          ? {
+              integration: {
+                id: p.integration.id,
+                name: p.integration.name,
+                picture: p.integration.picture,
+                providerIdentifier: p.integration.providerIdentifier,
+                profile: p.integration.profile,
+              },
+            }
+          : {}),
+        ...(index === 0 ? { siblings } : {}),
+      })
+    );
   }
 
   @Get(`/posts/:id/comments`)

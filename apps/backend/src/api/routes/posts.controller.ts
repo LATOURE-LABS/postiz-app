@@ -196,9 +196,11 @@ export class PostsController {
   @Get('/find-slot')
   async findSlot(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Query('integrations') integrations?: string
   ) {
     const ids = (integrations || '').split(',').filter(Boolean);
+    await this._customerAccessService.checkChannels({ org, user }, ids, 'read');
     return {
       date: await this._postsService.findFreeDateTime(
         org.id,
@@ -210,8 +212,14 @@ export class PostsController {
   @Get('/find-slot/:id')
   async findSlotIntegration(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Param('id') id?: string
   ) {
+    await this._customerAccessService.checkChannels(
+      { org, user },
+      id ? [id] : [],
+      'read'
+    );
     return { date: await this._postsService.findFreeDateTime(org.id, id) };
   }
 

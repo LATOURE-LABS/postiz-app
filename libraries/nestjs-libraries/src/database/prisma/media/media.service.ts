@@ -24,6 +24,7 @@ import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import {
   getMaxSize,
+  UploadedMediaInfo,
   uploadStreamToStorage,
 } from '@gitroom/nestjs-libraries/upload/custom.upload.validation';
 
@@ -71,6 +72,32 @@ const PROCESSABLE: Record<
   '.png': { type: 'image', ext: 'png', contentType: 'image/png' },
   '.webp': { type: 'image', ext: 'webp', contentType: 'image/webp' },
 };
+// What a media is, from its content type or else the extension of its name
+const VIDEO_EXTENSIONS = ['.mp4', '.mov', '.m4v', '.webm', '.avi', '.mkv'];
+const IMAGE_EXTENSIONS = [
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.gif',
+  '.webp',
+  '.avif',
+  '.bmp',
+  '.tif',
+  '.tiff',
+  '.heic',
+  '.svg',
+];
+const mediaType = (name: string, mimetype?: string) => {
+  const ext = extname(name).toLowerCase();
+  if (mimetype?.startsWith('video/') || VIDEO_EXTENSIONS.includes(ext)) {
+    return 'video';
+  }
+  if (mimetype?.startsWith('image/') || IMAGE_EXTENSIONS.includes(ext)) {
+    return 'image';
+  }
+  return 'other';
+};
+
 // Formats a post can carry without normalization; anything else only exists to be converted
 const USABLE_AS_IS = new Set([
   '.mp4',
@@ -165,21 +192,43 @@ export class MediaService {
       declaredSize
     );
     return adjust
-      ? this.saveUploadedFile(org, uploaded.originalname, uploaded.path)
-      : this.saveFile(org, uploaded.originalname, uploaded.path);
+      ? this.saveUploadedFile(
+          org,
+          uploaded.originalname,
+          uploaded.path,
+          undefined,
+          uploaded.info
+        )
+      : this.saveFile(
+          org,
+          uploaded.originalname,
+          uploaded.path,
+          undefined,
+          uploaded.info
+        );
   }
 
+  // `info` is what the upload learned of the file (content type, size,
+  // dimensions); the type is told from the name without it
   saveFile(
     org: string,
     fileName: string,
     filePath: string,
-    originalName?: string
+    originalName?: string,
+    info: UploadedMediaInfo = {}
   ) {
     return this._mediaRepository.saveFile(
       org,
       fileName,
       filePath,
-      originalName
+      originalName,
+      {
+        type: mediaType(fileName, info.mimetype),
+        size: info.size,
+        width: info.width,
+        height: info.height,
+        duration: info.duration,
+      }
     );
   }
 
@@ -189,9 +238,16 @@ export class MediaService {
     org: string,
     fileName: string,
     filePath: string,
-    originalName?: string
+    originalName?: string,
+    info?: UploadedMediaInfo
   ) {
-    const media = await this.saveFile(org, fileName, filePath, originalName);
+    const media = await this.saveFile(
+      org,
+      fileName,
+      filePath,
+      originalName,
+      info
+    );
     const client = this._temporalService.client.getRawClient();
     if (
       !this.processor ||
@@ -283,12 +339,19 @@ export class MediaService {
     fileName: string,
     filePath: string,
     originalName?: string,
-    adjust?: boolean
+    adjust?: boolean,
+    info?: UploadedMediaInfo
   ) {
     await this.checkUploadSession(org, sessionId);
     const media = adjust
-      ? await this.saveUploadedFile(org, fileName, filePath, originalName)
-      : await this.saveFile(org, fileName, filePath, originalName);
+      ? await this.saveUploadedFile(
+          org,
+          fileName,
+          filePath,
+          originalName,
+          info
+        )
+      : await this.saveFile(org, fileName, filePath, originalName, info);
     // a list, so parallel uploads of the same session can't overwrite each other
     await ioRedis.rpush(`uploadSessionMedia:${sessionId}`, media.id);
     await ioRedis.expire(`uploadSessionMedia:${sessionId}`, 3600);
@@ -466,6 +529,9 @@ export class MediaService {
       name: outputName,
       path: media.path.slice(0, media.path.lastIndexOf('/') + 1) + outputName,
       fileSize: result.output?.bytes,
+      width: result.output?.width,
+      height: result.output?.height,
+      duration: result.output?.duration_seconds,
     });
 
     // a same-key output already replaced the original; a stray object after a
@@ -495,8 +561,32 @@ export class MediaService {
     );
   }
 
-  getMedia(org: string, page: number, search?: string) {
-    return this._mediaRepository.getMedia(org, page, search);
+  // the library page, with what is known of each file; `type` keeps only
+  // the images or the videos
+  async getMedia(
+    org: string,
+    page: number,
+    search?: string,
+    type?: 'image' | 'video'
+  ) {
+    const { pages, results } = await this._mediaRepository.getMedia(
+      org,
+      page,
+      search,
+      type,
+      VIDEO_EXTENSIONS
+    );
+    return {
+      pages,
+      results: results.map(({ fileSize, ...media }) => ({
+        ...media,
+        type:
+          media.type === 'image' && mediaType(media.name) === 'video'
+            ? 'video'
+            : media.type,
+        size: fileSize || null,
+      })),
+    };
   }
 
   saveMediaInformation(org: string, data: SaveMediaInformationDto) {

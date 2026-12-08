@@ -14,7 +14,10 @@ import { Organization } from '@prisma/client';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
-import { streamUploadOptions } from '@gitroom/nestjs-libraries/upload/multer.stream.engine';
+import {
+  mediaInfoOf,
+  streamUploadOptions,
+} from '@gitroom/nestjs-libraries/upload/multer.stream.engine';
 
 @ApiTags('Media')
 @Controller('/media-widget')
@@ -39,7 +42,8 @@ export class MediaWidgetController {
       file.filename,
       file.path,
       file.originalname,
-      adjust === 'true'
+      adjust === 'true',
+      mediaInfoOf(file)
     );
   }
 

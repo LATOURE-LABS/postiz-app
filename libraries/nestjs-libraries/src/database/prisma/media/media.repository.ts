@@ -6,7 +6,19 @@ import { SaveMediaInformationDto } from '@gitroom/nestjs-libraries/dtos/media/sa
 export class MediaRepository {
   constructor(private _media: PrismaRepository<'media'>) {}
 
-  saveFile(org: string, fileName: string, filePath: string, originalName?: string) {
+  saveFile(
+    org: string,
+    fileName: string,
+    filePath: string,
+    originalName?: string,
+    info?: {
+      type: string;
+      size?: number;
+      width?: number;
+      height?: number;
+      duration?: number;
+    }
+  ) {
     return this._media.model.media.create({
       data: {
         organization: {
@@ -17,6 +29,15 @@ export class MediaRepository {
         name: fileName,
         path: filePath,
         originalName: originalName || null,
+        ...(info
+          ? {
+              type: info.type,
+              fileSize: info.size || 0,
+              width: info.width || null,
+              height: info.height || null,
+              duration: info.duration || null,
+            }
+          : {}),
       },
       select: {
         id: true,
@@ -41,7 +62,15 @@ export class MediaRepository {
   finishProcessing(
     org: string,
     id: string,
-    data: { name?: string; path?: string; fileSize?: number; error?: string }
+    data: {
+      name?: string;
+      path?: string;
+      fileSize?: number;
+      width?: number;
+      height?: number;
+      duration?: number;
+      error?: string;
+    }
   ) {
     return this._media.model.media.update({
       where: { id, organizationId: org },
@@ -49,6 +78,10 @@ export class MediaRepository {
         ...(data.name ? { name: data.name } : {}),
         ...(data.path ? { path: data.path } : {}),
         ...(data.fileSize ? { fileSize: data.fileSize } : {}),
+        ...(data.width && data.height
+          ? { width: data.width, height: data.height }
+          : {}),
+        ...(data.duration ? { duration: data.duration } : {}),
         status: data.error ? 'failed' : 'ready',
         processingError: data.error || null,
       },
@@ -119,7 +152,13 @@ export class MediaRepository {
     });
   }
 
-  async getMedia(org: string, page: number, search?: string) {
+  async getMedia(
+    org: string,
+    page: number,
+    search?: string,
+    type?: 'image' | 'video',
+    videoExtensions: string[] = []
+  ) {
     const pageNum = (page || 1) - 1;
     const trimmedSearch = search?.trim();
     const searchFilter = trimmedSearch
@@ -130,6 +169,17 @@ export class MediaRepository {
           },
         }
       : {};
+    // files saved before their type was kept are all "image": a video is
+    // also told by the extension of its name
+    const videoNames = videoExtensions.map((extension) => ({
+      name: { endsWith: extension, mode: 'insensitive' as const },
+    }));
+    const typeFilter =
+      type === 'video'
+        ? { OR: [{ type: 'video' }, ...videoNames] }
+        : type === 'image'
+        ? { type: 'image', NOT: videoNames }
+        : {};
     const query = {
       where: {
         organization: {
@@ -138,6 +188,7 @@ export class MediaRepository {
         deletedAt: null,
         status: { not: 'processing' },
         ...searchFilter,
+        ...typeFilter,
       },
     };
     const pages = Math.ceil((await this._media.model.media.count(query)) / 18);
@@ -148,6 +199,7 @@ export class MediaRepository {
         // still being normalized: it shows up once the workflow releases it
         status: { not: 'processing' },
         ...searchFilter,
+        ...typeFilter,
       },
       orderBy: {
         createdAt: 'desc',
@@ -161,6 +213,11 @@ export class MediaRepository {
         alt: true,
         thumbnailTimestamp: true,
         createdAt: true,
+        type: true,
+        fileSize: true,
+        width: true,
+        height: true,
+        duration: true,
       },
       skip: pageNum * 18,
       take: 18,

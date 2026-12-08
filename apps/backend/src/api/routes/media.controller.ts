@@ -20,7 +20,10 @@ import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/me
 import { ApiTags } from '@nestjs/swagger';
 import handleR2Upload from '@gitroom/nestjs-libraries/upload/r2.uploader';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { streamUploadOptions } from '@gitroom/nestjs-libraries/upload/multer.stream.engine';
+import {
+  mediaInfoOf,
+  streamUploadOptions,
+} from '@gitroom/nestjs-libraries/upload/multer.stream.engine';
 import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 import { SaveMediaInformationDto } from '@gitroom/nestjs-libraries/dtos/media/save.media.information.dto';
@@ -140,7 +143,8 @@ export class MediaController {
       org.id,
       file.filename,
       file.path,
-      file.originalname
+      file.originalname,
+      mediaInfoOf(file)
     );
   }
 
@@ -203,7 +207,8 @@ export class MediaController {
       org.id,
       file.filename,
       file.path,
-      file.originalname
+      file.originalname,
+      mediaInfoOf(file)
     );
 
     // the AI images the design editor generated and kept in this design
@@ -240,7 +245,8 @@ export class MediaController {
       name,
       // @ts-ignore
       upload.Location,
-      originalName || undefined
+      originalName || undefined,
+      res.locals.uploadedMedia
     );
 
     res.status(200).json({ ...upload, saved: saveFile });
@@ -254,13 +260,20 @@ export class MediaController {
     return this._mediaService.getMediaStatus(org.id, id);
   }
 
+  // `type` (image or video) keeps only those files
   @Get('/')
   getMedia(
     @GetOrgFromRequest() org: Organization,
     @Query('page') page: number,
-    @Query('search') search?: string
+    @Query('search') search?: string,
+    @Query('type') type?: string
   ) {
-    return this._mediaService.getMedia(org.id, page, search);
+    return this._mediaService.getMedia(
+      org.id,
+      page,
+      search,
+      type === 'image' || type === 'video' ? type : undefined
+    );
   }
 
   @Get('/video-options')

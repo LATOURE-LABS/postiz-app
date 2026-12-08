@@ -3,7 +3,11 @@ import { StorageEngine } from 'multer';
 import { Readable } from 'stream';
 import { IUploadProvider } from './upload.interface';
 import { UploadFactory } from './upload.factory';
-import { getMaxSize, uploadStreamToStorage } from './custom.upload.validation';
+import {
+  getMaxSize,
+  UploadedMediaInfo,
+  uploadStreamToStorage,
+} from './custom.upload.validation';
 
 // Multer storage engine that streams each incoming file straight into
 // storage instead of multer's default of buffering it whole in memory.
@@ -32,7 +36,10 @@ export class MulterStreamEngine implements StorageEngine {
           path: uploaded.path,
           mimetype: uploaded.mimetype,
           originalname: `${safeBase}.${uploaded.ext}`,
-        });
+          size: uploaded.info.size,
+          // read back by the upload routes with mediaInfoOf
+          info: uploaded.info,
+        } as Partial<Express.Multer.File>);
       },
       (err) => cb(err)
     );
@@ -51,6 +58,10 @@ export class MulterStreamEngine implements StorageEngine {
     );
   }
 }
+
+// What the engine learned of a file while storing it
+export const mediaInfoOf = (file: Express.Multer.File): UploadedMediaInfo =>
+  (file as Express.Multer.File & { info?: UploadedMediaInfo }).info || {};
 
 let engine: MulterStreamEngine;
 

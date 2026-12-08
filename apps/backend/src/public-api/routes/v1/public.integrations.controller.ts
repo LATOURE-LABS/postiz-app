@@ -13,7 +13,10 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { streamUploadOptions } from '@gitroom/nestjs-libraries/upload/multer.stream.engine';
+import {
+  mediaInfoOf,
+  streamUploadOptions,
+} from '@gitroom/nestjs-libraries/upload/multer.stream.engine';
 import { omit } from 'lodash';
 import { ApiTags } from '@nestjs/swagger';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
@@ -95,11 +98,19 @@ export class PublicIntegrationsController {
       return this._mediaService.saveUploadedFile(
         org.id,
         file.filename,
-        file.path
+        file.path,
+        undefined,
+        mediaInfoOf(file)
       );
     }
 
-    return this._mediaService.saveFile(org.id, file.filename, file.path);
+    return this._mediaService.saveFile(
+      org.id,
+      file.filename,
+      file.path,
+      undefined,
+      mediaInfoOf(file)
+    );
   }
 
   @Post('/upload-from-url')

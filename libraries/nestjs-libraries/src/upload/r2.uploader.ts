@@ -15,6 +15,10 @@ import crypto from 'crypto';
 import path from 'path';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
+import {
+  imageDimensions,
+  UploadedMediaInfo,
+} from '@gitroom/nestjs-libraries/upload/custom.upload.validation';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { fileTypeFromBuffer } = require('file-type');
 
@@ -249,6 +253,18 @@ export async function completeMultipartUpload(req: Request, res: Response) {
         .status(400)
         .json({ message: 'File contents do not match declared type.' });
     }
+
+    // what the media library keeps of the file: the total size is in the
+    // range answer, the dimensions of an image when its header fits in it
+    const size = Number(head.ContentRange?.split('/')[1]) || undefined;
+    const uploadedMedia: UploadedMediaInfo = {
+      mimetype: detected.mime,
+      size,
+      ...(detected.mime.startsWith('image/')
+        ? await imageDimensions(prefix)
+        : {}),
+    };
+    res.locals.uploadedMedia = uploadedMedia;
 
     response.Location =
       process.env.CLOUDFLARE_BUCKET_URL +

@@ -38,6 +38,12 @@ const PostVariations = z.object({
     .describe('Each variation is a list of posts: one post, or a thread'),
 });
 
+// One form of address in the whole text. Languages with an informal and a
+// formal "you" (or a singular and a plural one) must not switch between them
+// from one sentence to the next, the imperatives included.
+export const ADDRESS_RULE =
+  '- Address the reader with one single form in the whole text, from the first line (the hook) to the call to action, imperatives included. When the description or the posts of the brand address the reader in a given form (informal or formal, singular or plural, in languages that have several), use exactly that form everywhere; otherwise choose one form and keep it. Never mix two forms of address.';
+
 @Injectable()
 export class OpenaiService {
   constructor(private _aiClientService: AiClientService) {}
@@ -286,6 +292,7 @@ Write in the language of the content.`,
         ? `- Write in ${voice.language === 'fr' ? 'French' : 'English'}.`
         : '',
       voice.emojis ? `- ${emojis[voice.emojis]}` : '',
+      ADDRESS_RULE,
       ...(voice.examples?.length
         ? [
             '- Posts of the brand, to show its style only. Never copy them, nor any of their sentences, facts, prices, dates or offers:',

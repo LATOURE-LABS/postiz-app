@@ -8,7 +8,10 @@ import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/me
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 import { GeneratorDto } from '@gitroom/nestjs-libraries/dtos/generator/generator.dto';
 import { generationError } from '@gitroom/nestjs-libraries/openai/generation.error';
-import { OpenaiService } from '@gitroom/nestjs-libraries/openai/openai.service';
+import {
+  ADDRESS_RULE,
+  OpenaiService,
+} from '@gitroom/nestjs-libraries/openai/openai.service';
 import { AiClientService } from '@gitroom/nestjs-libraries/ai/ai.client.service';
 import { BrandVoice } from '@gitroom/nestjs-libraries/dtos/integrations/customer.voice.dto';
 
@@ -187,13 +190,21 @@ and classify it to one of the following topics: ${allTopics
     return { popularPosts };
   }
 
+  // The hook and the content are written apart and shown as one post: both
+  // get the voice of the brand and the rule of one form of address
+  private writingRules(role: string, state: WorkflowChannelsState) {
+    const voice = this._openaiService.brandVoiceRules(state.voice, 'write');
+    return [
+      role,
+      ...voice,
+      ...(voice.includes(ADDRESS_RULE) ? [] : [ADDRESS_RULE]),
+    ].join('\n');
+  }
+
   async generateHook(state: WorkflowChannelsState) {
     const output = await this._aiClientService.structured(
       hook,
-      [
-        'You write the hooks of social media posts.',
-        ...this._openaiService.brandVoiceRules(state.voice, 'write'),
-      ].join('\n'),
+      this.writingRules('You write the hooks of social media posts.', state),
       `
         You are an assistant that gets content for a social media post, and generate only the hook.
         The hook is the 1-2 sentences of the post that will be used to grab the attention of the reader.
@@ -234,10 +245,7 @@ and classify it to one of the following topics: ${allTopics
   async generateContent(state: WorkflowChannelsState) {
     const output = await this._aiClientService.structured(
       contentZod(!!state.isPicture, state.format),
-      [
-        'You write the content of social media posts.',
-        ...this._openaiService.brandVoiceRules(state.voice, 'write'),
-      ].join('\n'),
+      this.writingRules('You write the content of social media posts.', state),
       `
         You are an assistant that gets existing hook of a social media, content and generate only the content.
         - Don't add any hashtags
@@ -258,6 +266,7 @@ and classify it to one of the following topics: ${allTopics
         - Don't be cringy
         - ${state.voice?.language ? 'Use simple words' : 'Use simple english'}
         - The Content should not contain the hook
+        - The post starts with the hook below and goes on with this content: address the reader exactly as the hook does (the same form of address), in every sentence and in the call to action
         - Try to put some call to action at the end of the post
         - Make sure you add "\n" between the lines
         - Add "\n" after every "."

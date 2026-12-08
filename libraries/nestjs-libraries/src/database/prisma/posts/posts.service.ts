@@ -868,6 +868,7 @@ export class PostsService {
       ),
       integrationPicture: posts[0]?.integration?.picture,
       integration: posts[0].integrationId,
+      createdBy: await this.postAuthor(posts[0]?.createdById),
       // the editor keeps the automation with the channel's settings, it is
       // taken out of them again when the post is saved
       settings: {
@@ -877,6 +878,19 @@ export class PostsService {
           : {}),
       },
     };
+  }
+
+  // the user who created the post, null when unknown (created before it
+  // was kept, by the API or by an automation)
+  private async postAuthor(id?: string | null) {
+    const author = id ? await this._postRepository.getPostAuthor(id) : null;
+    return author
+      ? {
+          id: author.id,
+          name: author.name || null,
+          picture: author.picture?.path || null,
+        }
+      : null;
   }
 
   arrangePostsByGroup(all: any, parent?: string): PostWithConditionals[] {
@@ -1244,7 +1258,8 @@ export class PostsService {
     orgId: string,
     body: CreatePostDto,
     creationMethod: CreationMethod,
-    keepGroup = false
+    keepGroup = false,
+    createdById?: string
   ): Promise<any[]> {
     const postList = [];
     const batchId = uuidv4();
@@ -1310,7 +1325,8 @@ export class PostsService {
         creationMethod,
         body.inter,
         keepGroup,
-        batchId
+        batchId,
+        createdById
       );
 
       if (!posts?.length) {

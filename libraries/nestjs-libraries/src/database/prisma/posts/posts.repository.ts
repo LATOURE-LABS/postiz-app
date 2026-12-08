@@ -39,7 +39,8 @@ export class PostsRepository {
     private _tags: PrismaRepository<'tags'>,
     private _tagsPosts: PrismaRepository<'tagsPosts'>,
     private _errors: PrismaRepository<'errors'>,
-    private _encryptionService: EncryptionService
+    private _encryptionService: EncryptionService,
+    private _user: PrismaRepository<'user'>
   ) {}
 
   // A post that was loaded with its whole channel carries the tokens of the
@@ -674,6 +675,24 @@ export class PostsRepository {
     });
   }
 
+  // who created a post, as the editor shows it
+  getPostAuthor(id: string) {
+    return this._user.model.user.findUnique({
+      where: {
+        id,
+      },
+      select: {
+        id: true,
+        name: true,
+        picture: {
+          select: {
+            path: true,
+          },
+        },
+      },
+    });
+  }
+
   // the first post of the other channels of a batch, with only what the
   // public preview shows, never the channel's tokens
   getPublicBatchPosts(orgId: string, batchId: string, exceptGroup: string) {
@@ -918,7 +937,9 @@ export class PostsRepository {
     keepGroup = false,
     // Shared by the posts saved together for several channels, so opening one
     // of them in the editor brings the others.
-    batchId?: string
+    batchId?: string,
+    // the user saving the post, kept on the posts it creates
+    createdById?: string
   ) {
     const posts: Post[] = [];
     const uuid = uuidv4();
@@ -985,7 +1006,9 @@ export class PostsRepository {
         batchId: existingBatchId || batchId,
         intervalInDays: inter ? +inter : null,
         approvedSubmitForOrder: APPROVED_SUBMIT_FOR_ORDER.NO,
-        ...(type === 'create' ? { creationMethod } : {}),
+        ...(type === 'create'
+          ? { creationMethod, ...(createdById ? { createdById } : {}) }
+          : {}),
         ...(state === 'update'
           ? {}
           : {

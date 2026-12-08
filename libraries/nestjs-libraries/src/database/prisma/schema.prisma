@@ -492,6 +492,8 @@ model Post {
   // the automation that runs on the comments of this post, a plain column
   // without a foreign key so adding it never locks the posts table
   automationId               String?
+  // the user who created the post, a plain column like automationId
+  createdById                String?
   settings                   String?
   image                      String?
   submittedForOrderId        String?

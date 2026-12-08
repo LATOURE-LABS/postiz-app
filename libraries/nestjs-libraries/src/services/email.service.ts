@@ -7,6 +7,10 @@ import { SesProvider } from '@gitroom/nestjs-libraries/emails/ses.provider';
 import { TemporalService } from 'nestjs-temporal-core';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { randomUUID } from 'crypto';
+import {
+  emailTexts,
+  languageOfEmail,
+} from '@gitroom/nestjs-libraries/emails/email.texts';
 
 @Injectable()
 export class EmailService {
@@ -128,7 +132,7 @@ export class EmailService {
                         margin: 0;
                     ">${process.env.EMAIL_FROM_NAME}</h2>
                     <div style="font-size: 12px">
-                      You can change your notification preferences in your <a href="${settingsUrl}">account settings.</a>
+                      ${emailTexts(languageOfEmail(html)).preferences(settingsUrl)}
                      </div>
                 </div>
             </div>

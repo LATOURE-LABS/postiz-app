@@ -19,6 +19,11 @@ import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
 import { TrackEnum } from '@gitroom/nestjs-libraries/user/track.enum';
+import {
+  emailLanguage,
+  emailTexts,
+  inLanguage,
+} from '@gitroom/nestjs-libraries/emails/email.texts';
 
 @Injectable()
 export class AuthService {
@@ -86,11 +91,7 @@ export class AuthService {
         const joined = await this.joinInvitedOrg(newUser.id, addToOrg);
 
         const obj = { ...joined, jwt: await this.jwt(newUser) };
-        await this._emailService.sendEmailSync(
-          body.email,
-          'Activate your account',
-          `Click <a href="${process.env.FRONTEND_URL}/auth/activate/${obj.jwt}">here</a> to activate your account`
-        );
+        await this.sendActivationEmail(newUser, obj.jwt);
         return obj;
       }
 
@@ -243,6 +244,7 @@ export class AuthService {
         provider,
         providerId: providerUser.id,
         datafast_visitor_id: body.datafast_visitor_id,
+        language: body.language,
       },
       ip,
       userAgent,
@@ -349,10 +351,29 @@ export class AuthService {
       expires: dayjs().add(20, 'minutes').format('YYYY-MM-DD HH:mm:ss'),
     });
 
+    // in the user's language, else the instance default
+    const language = emailLanguage(user.language);
+    const texts = emailTexts(language);
     await this._emailService.sendEmailSync(
       user.email,
-      'Reset your password',
-      `You have requested to reset your password. <br />Click <a href="${process.env.FRONTEND_URL}/auth/forgot/${resetValues}">here</a> to reset your password<br />The link will expire in 20 minutes`
+      texts.resetSubject(),
+      inLanguage(
+        language,
+        texts.reset(`${process.env.FRONTEND_URL}/auth/forgot/${resetValues}`)
+      )
+    );
+  }
+
+  private async sendActivationEmail(user: User, jwt: string) {
+    const language = emailLanguage(user.language);
+    const texts = emailTexts(language);
+    await this._emailService.sendEmailSync(
+      user.email,
+      texts.activateSubject(),
+      inLanguage(
+        language,
+        texts.activate(`${process.env.FRONTEND_URL}/auth/activate/${jwt}`)
+      )
     );
   }
 
@@ -402,11 +423,7 @@ export class AuthService {
 
     const jwt = await this.jwt(user);
 
-    await this._emailService.sendEmailSync(
-      user.email,
-      'Activate your account',
-      `Click <a href="${process.env.FRONTEND_URL}/auth/activate/${jwt}">here</a> to activate your account`
-    );
+    await this.sendActivationEmail(user, jwt);
 
     return true;
   }

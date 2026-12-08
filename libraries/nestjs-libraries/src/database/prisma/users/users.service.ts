@@ -5,6 +5,7 @@ import { brandName } from '@gitroom/helpers/utils/brand';
 import { UserDetailDto } from '@gitroom/nestjs-libraries/dtos/users/user.details.dto';
 import { EmailNotificationsDto } from '@gitroom/nestjs-libraries/dtos/users/email-notifications.dto';
 import { TimezoneDto } from '@gitroom/nestjs-libraries/dtos/users/timezone.dto';
+import { LanguageDto } from '@gitroom/nestjs-libraries/dtos/users/language.dto';
 import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.repository';
 import { IntegrationRepository } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.repository';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
@@ -194,6 +195,10 @@ export class UsersService {
 
   updateEmailNotifications(userId: string, body: EmailNotificationsDto) {
     return this._usersRepository.updateEmailNotifications(userId, body);
+  }
+
+  updateLanguage(userId: string, body: LanguageDto) {
+    return this._usersRepository.updateLanguage(userId, body);
   }
 
   updateTimezone(userId: string, body: TimezoneDto) {

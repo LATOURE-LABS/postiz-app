@@ -10,6 +10,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { Provider } from '@prisma/client';
+import { emailLanguages } from '@gitroom/nestjs-libraries/emails/email.texts';
 
 export class CreateOrgUserDto {
   @IsString()
@@ -53,6 +54,12 @@ export class CreateOrgUserDto {
   @IsOptional()
   @IsString()
   org?: string;
+
+  // language of the account's e-mails, from the Accept-Language header
+  // when not given
+  @IsOptional()
+  @IsIn(emailLanguages)
+  language?: string;
 
   datafast_visitor_id: string;
 

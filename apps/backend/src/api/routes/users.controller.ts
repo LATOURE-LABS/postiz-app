@@ -32,6 +32,7 @@ import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/us
 import { UserDetailDto } from '@gitroom/nestjs-libraries/dtos/users/user.details.dto';
 import { EmailNotificationsDto } from '@gitroom/nestjs-libraries/dtos/users/email-notifications.dto';
 import { TimezoneDto } from '@gitroom/nestjs-libraries/dtos/users/timezone.dto';
+import { LanguageDto } from '@gitroom/nestjs-libraries/dtos/users/language.dto';
 import { ChangePasswordDto } from '@gitroom/nestjs-libraries/dtos/users/change.password.dto';
 import { OrganizationNameDto } from '@gitroom/nestjs-libraries/dtos/users/organization.name.dto';
 import { HttpForbiddenException } from '@gitroom/nestjs-libraries/services/exception.filter';
@@ -284,6 +285,15 @@ export class UsersController {
     @Body() body: TimezoneDto
   ) {
     return this._userService.updateTimezone(user.id, body);
+  }
+
+  // the language of the user's e-mails
+  @Post('/language')
+  async updateLanguage(
+    @GetUserFromRequest() user: User,
+    @Body() body: LanguageDto
+  ) {
+    return this._userService.updateLanguage(user.id, body);
   }
 
   @Post('/api-key/rotate')

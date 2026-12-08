@@ -5,6 +5,11 @@ import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prism
 import { TemporalService } from 'nestjs-temporal-core';
 import { TypedSearchAttributes } from '@temporalio/common';
 import { organizationId } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
+import {
+  emailLanguage,
+  inLanguage,
+  localizePostNotification,
+} from '@gitroom/nestjs-libraries/emails/email.texts';
 
 export type NotificationType = 'success' | 'fail' | 'info';
 
@@ -103,7 +108,14 @@ export class NotificationService {
           continue;
         }
       }
-      await this.sendEmail(user.user.email, subject, message);
+      // the publishing notifications in the user's language
+      const language = emailLanguage(user.user.language);
+      const localized = localizePostNotification(subject, message, language);
+      await this.sendEmail(
+        user.user.email,
+        localized?.subject || subject,
+        localized ? inLanguage(language, localized.message) : message
+      );
     }
   }
 

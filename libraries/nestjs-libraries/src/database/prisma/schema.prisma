@@ -98,6 +98,9 @@ model User {
   providerId            String?
   timezone              Int
   timezoneName          String?
+  // language of the e-mails sent to the user ("en", "fr"...), empty for the
+  // instance default
+  language              String?
   createdAt             DateTime             @default(now())
   updatedAt             DateTime             @updatedAt
   lastReadNotifications DateTime             @default(now())

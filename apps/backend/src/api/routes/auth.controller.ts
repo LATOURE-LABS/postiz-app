@@ -31,6 +31,7 @@ import * as Sentry from '@sentry/nestjs';
 import { FarcasterProvider } from '@gitroom/nestjs-libraries/integrations/social/farcaster.provider';
 import { AttributionService } from '@gitroom/nestjs-libraries/services/attribution/attribution.service';
 import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
+import { languageFromHeader } from '@gitroom/nestjs-libraries/emails/email.texts';
 
 @ApiTags('Auth')
 @Controller('/auth')
@@ -84,6 +85,10 @@ export class AuthController {
         'company must be longer than or equal to 3 characters',
       ]);
     }
+
+    // the account's e-mails are in the language of the browser signing up
+    body.language =
+      body.language || languageFromHeader(req.headers['accept-language']);
 
     try {
       // the web app runs the ads pixels: the visitor and ad click ids of the

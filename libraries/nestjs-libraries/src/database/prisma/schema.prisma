@@ -51,6 +51,7 @@ model Organization {
   aiUsage             AiUsage[]
   teamInvitations     TeamInvitation[]
   customerAccess      CustomerAccess[]
+  inboxItemStates     InboxItemState[]
 
   @@index([apiKey])
   @@index([streakSince])
@@ -2056,4 +2057,24 @@ model CustomerAccess {
 enum CustomerAccessLevel {
   publish
   draft
+}
+
+// The status of a comment of the inbox, per organization. The comments
+// themselves are read from the networks; one never seen has no row and is
+// unread. itemId is `${integrationId}:${commentId}`.
+model InboxItemState {
+  id             String          @id @default(uuid())
+  organizationId String
+  organization   Organization    @relation(fields: [organizationId], references: [id])
+  itemId         String
+  status         InboxItemStatus
+  updatedAt      DateTime        @updatedAt
+
+  @@unique([organizationId, itemId])
+}
+
+enum InboxItemStatus {
+  unread
+  read
+  done
 }

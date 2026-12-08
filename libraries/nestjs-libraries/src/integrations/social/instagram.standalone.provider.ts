@@ -349,6 +349,45 @@ export class InstagramStandaloneProvider
     return instagramProvider.audienceHours(integration, 'graph.instagram.com');
   }
 
+  inboxAllowed(scopes: string[]) {
+    return instagramProvider.inboxAllowed(scopes);
+  }
+
+  async inboxComments(
+    integration: Integration,
+    postIds: string[],
+    scopes: string[]
+  ) {
+    return instagramProvider.inboxComments(
+      integration,
+      postIds,
+      scopes,
+      'graph.instagram.com'
+    );
+  }
+
+  async inboxReply(
+    integration: Integration,
+    comment: { id: string; postId: string },
+    text: string
+  ) {
+    return instagramProvider.inboxReply(
+      integration,
+      comment,
+      text,
+      'graph.instagram.com'
+    );
+  }
+
+  async inboxHide(integration: Integration, commentId: string, hidden: boolean) {
+    return instagramProvider.inboxHide(
+      integration,
+      commentId,
+      hidden,
+      'graph.instagram.com'
+    );
+  }
+
   async automationVerification(request: AutomationWebhookRequest) {
     return instagramProvider.automationVerification(
       request,

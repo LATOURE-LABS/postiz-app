@@ -311,6 +311,44 @@ export interface SocialProvider
     integration: Integration,
     comment: AutomationComment
   ): Promise<boolean>; // Asked before answering: the comment is still there, from that person, on that post and recent. A forged or replayed webhook is never answered
+  // Inbox: the comments under the channel's published posts, read live.
+  // A missing permission throws NotEnoughScopes, a rejected token RefreshToken.
+  inboxAllowed?(scopes: string[]): boolean; // Whether the channel's permissions let it read the comments, true when left out
+  inboxComments?(
+    integration: Integration,
+    postIds: string[], // The releaseIds of the posts
+    scopes: string[] // The permissions of the channel
+  ): Promise<InboxComment[]>; // The comments of other people, newest first, each with the replies under it
+  inboxReply?(
+    integration: Integration,
+    comment: { id: string; postId: string },
+    text: string
+  ): Promise<{ id: string }>; // A public reply of the channel under the comment
+  inboxHide?(
+    integration: Integration,
+    commentId: string,
+    hidden: boolean
+  ): Promise<void>;
+}
+
+export interface InboxReply {
+  id: string;
+  text: string;
+  createdAt: string; // ISO UTC
+  fromPage: boolean; // Written by the channel itself
+  authorName: string;
+}
+
+export interface InboxComment {
+  id: string;
+  postId: string; // The releaseId of the post it is under
+  text: string;
+  createdAt: string; // ISO UTC
+  author: { name: string; picture: string | null; externalId: string | null };
+  replies: InboxReply[];
+  hidden: boolean;
+  canReply: boolean;
+  canHide: boolean;
 }
 
 export interface AutomationWebhookRequest {

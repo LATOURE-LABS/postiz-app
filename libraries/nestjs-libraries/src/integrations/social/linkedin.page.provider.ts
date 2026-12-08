@@ -2,6 +2,8 @@ import {
   AnalyticsData,
   AnalyticsKey,
   AuthTokenDetails,
+  InboxComment,
+  InboxReply,
   PostDetails,
   PostResponse,
   SocialProvider,
@@ -17,7 +19,11 @@ import { Plug } from '@gitroom/helpers/decorators/plug.decorator';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
-import { BadBody } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import {
+  BadBody,
+  NotEnoughScopes,
+  RefreshToken,
+} from '@gitroom/nestjs-libraries/integrations/social.abstract';
 
 // The stable key of each page and post metric. Engagement is a 0-1 rate,
 // paid follower gains have no key of their own.
@@ -375,6 +381,155 @@ export class LinkedinPageProvider
 
   analyticsDays() {
     return [7, 30, 90];
+  }
+
+  // Inbox: the comments of the page's posts need r_organization_social (or
+  // r_organization_social_feed of the Community Management API), answering
+  // them w_organization_social (or w_organization_social_feed)
+  inboxAllowed(scopes: string[]) {
+    return (
+      scopes.includes('r_organization_social') ||
+      scopes.includes('r_organization_social_feed')
+    );
+  }
+
+  private async inboxRead(token: string, target: string) {
+    const response = await fetch(
+      `https://api.linkedin.com/rest/socialActions/${encodeURIComponent(
+        target
+      )}/comments?count=50`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'LinkedIn-Version': LINKEDIN_API_VERSION,
+          'X-Restli-Protocol-Version': '2.0.0',
+        },
+        signal: AbortSignal.timeout(30000),
+      }
+    );
+    const json = await response.json().catch(() => ({}));
+    if (response.status === 401) {
+      throw new RefreshToken('inbox comments', JSON.stringify(json), '');
+    }
+    if (response.status === 403) {
+      throw new NotEnoughScopes(String(json?.message || ''));
+    }
+    if (!response.ok) {
+      throw new BadBody(
+        'inbox comments',
+        JSON.stringify(json),
+        '',
+        String(json?.message || 'Unknown Error')
+      );
+    }
+    return (json?.elements || []) as any[];
+  }
+
+  async inboxComments(
+    integration: Integration,
+    postIds: string[],
+    scopes: string[]
+  ): Promise<InboxComment[]> {
+    const page = `urn:li:organization:${integration.internalId}`;
+    const canReply =
+      scopes.includes('w_organization_social') ||
+      scopes.includes('w_organization_social_feed');
+    const urnOf = (comment: any, target: string) =>
+      String(
+        comment?.commentUrn ||
+          comment?.$URN ||
+          `urn:li:comment:(${target},${comment?.id})`
+      );
+    // LinkedIn gives the person's id, not the name, without a profile read
+    // the page is not allowed to make
+    const nameOf = (comment: any) =>
+      comment?.actor === page ? integration.customName || integration.name : '';
+
+    const comments: InboxComment[] = [];
+    for (const postId of postIds) {
+      const elements = await this.inboxRead(integration.token, postId);
+      for (const comment of elements) {
+        if (!comment?.id || comment?.actor === page) {
+          continue;
+        }
+        const urn = urnOf(comment, postId);
+        const replies: InboxReply[] = comment?.commentsSummary
+          ?.totalFirstLevelComments
+          ? (await this.inboxRead(integration.token, urn)).map(
+              (reply: any) => ({
+                id: urnOf(reply, urn),
+                text: String(reply?.message?.text || ''),
+                createdAt: new Date(
+                  reply?.created?.time || Date.now()
+                ).toISOString(),
+                fromPage: reply?.actor === page,
+                authorName: nameOf(reply),
+              })
+            )
+          : [];
+
+        comments.push({
+          id: urn,
+          postId,
+          text: String(comment?.message?.text || ''),
+          createdAt: new Date(
+            comment?.created?.time || Date.now()
+          ).toISOString(),
+          author: {
+            name: nameOf(comment),
+            picture: null,
+            externalId: comment?.actor ? String(comment.actor) : null,
+          },
+          replies,
+          hidden: false,
+          canReply,
+          // LinkedIn has no hidden comments
+          canHide: false,
+        });
+      }
+    }
+
+    return comments;
+  }
+
+  // a reply of the page under the comment (a nested comment)
+  async inboxReply(
+    integration: Integration,
+    comment: { id: string; postId: string },
+    text: string
+  ) {
+    const response = await this.fetch(
+      `https://api.linkedin.com/rest/socialActions/${encodeURIComponent(
+        comment.id
+      )}/comments`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${integration.token}`,
+          'LinkedIn-Version': LINKEDIN_API_VERSION,
+          'X-Restli-Protocol-Version': '2.0.0',
+        },
+        body: JSON.stringify({
+          actor: `urn:li:organization:${integration.internalId}`,
+          object: comment.postId,
+          parentComment: comment.id,
+          message: {
+            text: this.fixText(text),
+          },
+        }),
+      },
+      'inbox reply'
+    );
+    const json = await response.json().catch(() => ({}));
+    return {
+      id: String(
+        json?.commentUrn ||
+          json?.id ||
+          response.headers.get('x-restli-id') ||
+          ''
+      ),
+    };
   }
 
   async analytics(

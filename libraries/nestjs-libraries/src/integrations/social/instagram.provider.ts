@@ -5,6 +5,7 @@ import {
   AutomationComment,
   AutomationEvent,
   AutomationWebhookRequest,
+  InboxComment,
   PendingCheckResponse,
   PostDetails,
   PostResponse,
@@ -1806,6 +1807,101 @@ export class InstagramProvider
     return grid.some((row) => row.some((value) => value > 0))
       ? grid
       : undefined;
+  }
+
+  // instagram_manage_comments with Facebook Login,
+  // instagram_business_manage_comments with Instagram Login
+  inboxAllowed(scopes: string[]) {
+    return (
+      scopes.includes('instagram_manage_comments') ||
+      scopes.includes('instagram_business_manage_comments')
+    );
+  }
+
+  async inboxComments(
+    integration: Integration,
+    postIds: string[],
+    scopes: string[] = [],
+    type = 'graph.facebook.com'
+  ): Promise<InboxComment[]> {
+    const [accessToken] = integration.token.split('___');
+    const account = String(integration.internalId);
+    const fromAccount = (comment: any) =>
+      String(comment?.from?.id || '') === account ||
+      (!!integration.profile && comment?.username === integration.profile);
+
+    return FacebookProvider.metaPerPost(postIds, async (postId) => {
+      const { data } = await FacebookProvider.metaRead(
+        `https://${type}/${META_GRAPH_API_VERSION}/${encodeURIComponent(
+          postId
+        )}/comments?fields=id,text,timestamp,username,from,hidden,replies{id,text,timestamp,username,from}&limit=50&access_token=${accessToken}`,
+        'inbox comments'
+      );
+
+      return (data || [])
+        .filter(
+          (comment: any) =>
+            FacebookProvider.isMetaId(comment?.id) && !fromAccount(comment)
+        )
+        .map(
+          (comment: any): InboxComment => ({
+            id: String(comment.id),
+            postId,
+            text: String(comment.text || ''),
+            createdAt: new Date(comment.timestamp).toISOString(),
+            author: {
+              name: String(comment.username || comment.from?.username || ''),
+              picture: null,
+              externalId: comment.from?.id ? String(comment.from.id) : null,
+            },
+            replies: (comment.replies?.data || []).map((reply: any) => ({
+              id: String(reply.id),
+              text: String(reply.text || ''),
+              createdAt: new Date(reply.timestamp).toISOString(),
+              fromPage: fromAccount(reply),
+              authorName: String(
+                reply.username || reply.from?.username || ''
+              ),
+            })),
+            hidden: !!comment.hidden,
+            canReply: true,
+            canHide: true,
+          })
+        );
+    });
+  }
+
+  async inboxReply(
+    integration: Integration,
+    comment: { id: string; postId: string },
+    text: string,
+    type = 'graph.facebook.com'
+  ) {
+    return this.automationReply(
+      integration,
+      { id: comment.id, postId: comment.postId, senderId: '' },
+      text,
+      type
+    );
+  }
+
+  async inboxHide(
+    integration: Integration,
+    commentId: string,
+    hidden: boolean,
+    type = 'graph.facebook.com'
+  ) {
+    const [accessToken] = integration.token.split('___');
+    await this.fetch(
+      `https://${type}/${META_GRAPH_API_VERSION}/${encodeURIComponent(
+        commentId
+      )}?hide=${hidden}&access_token=${accessToken}`,
+      {
+        method: 'POST',
+        signal: AbortSignal.timeout(60000),
+      },
+      'inbox hide'
+    );
   }
 
   async automationVerification(

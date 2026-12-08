@@ -7,6 +7,7 @@ import {
   AutomationComment,
   AutomationEvent,
   AutomationWebhookRequest,
+  InboxComment,
   PendingCheckResponse,
   PostDetails,
   PostResponse,
@@ -16,6 +17,8 @@ import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id'
 import dayjs from 'dayjs';
 import {
   BadBody,
+  NotEnoughScopes,
+  RefreshToken,
   SocialAbstract,
   ValidityMedia,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
@@ -1596,6 +1599,118 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     } catch (err) {
       return true;
     }
+  }
+
+  // A Graph API read of the inbox: a token Meta rejects is a RefreshToken, a
+  // permission the token lacks is NotEnoughScopes
+  static async metaRead(url: string, identifier: string) {
+    const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
+    const json = await response.json().catch(() => ({}));
+    if (response.ok && !json?.error) {
+      return json;
+    }
+
+    const code = Number(json?.error?.code);
+    const message = String(json?.error?.message || 'Unknown Error');
+    if (code === 190 || code === 102) {
+      throw new RefreshToken(identifier, JSON.stringify(json), '', message);
+    }
+    if (code === 10 || (code >= 200 && code < 300)) {
+      throw new NotEnoughScopes(message);
+    }
+    throw new BadBody(identifier, JSON.stringify(json), '', message);
+  }
+
+  // the posts are read a few at a time
+  static async metaPerPost<T>(
+    postIds: string[],
+    read: (postId: string) => Promise<T[]>
+  ) {
+    const all: T[] = [];
+    for (let i = 0; i < postIds.length; i += 5) {
+      const lists = await Promise.all(postIds.slice(i, i + 5).map(read));
+      all.push(...lists.flat());
+    }
+    return all;
+  }
+
+  // reading the comments of a page needs pages_read_engagement, and Meta
+  // gives the people who wrote them with pages_read_user_content
+  inboxAllowed(scopes: string[]) {
+    return scopes.includes('pages_read_engagement');
+  }
+
+  async inboxComments(
+    integration: Integration,
+    postIds: string[]
+  ): Promise<InboxComment[]> {
+    const page = String(integration.internalId);
+    return FacebookProvider.metaPerPost(postIds, async (postId) => {
+      const { data } = await FacebookProvider.metaRead(
+        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${encodeURIComponent(
+          postId
+        )}/comments?fields=id,message,created_time,from,is_hidden,can_hide,can_comment,comments.limit(25){id,message,created_time,from}&filter=toplevel&order=reverse_chronological&limit=50&access_token=${
+          integration.token
+        }`,
+        'inbox comments'
+      );
+
+      return (data || [])
+        .filter(
+          (comment: any) =>
+            FacebookProvider.isMetaId(comment?.id) &&
+            // the page's own comments are not to be answered
+            String(comment?.from?.id || '') !== page
+        )
+        .map(
+          (comment: any): InboxComment => ({
+            id: String(comment.id),
+            postId,
+            text: String(comment.message || ''),
+            createdAt: new Date(comment.created_time).toISOString(),
+            author: {
+              name: String(comment.from?.name || ''),
+              picture: null,
+              externalId: comment.from?.id ? String(comment.from.id) : null,
+            },
+            replies: (comment.comments?.data || []).map((reply: any) => ({
+              id: String(reply.id),
+              text: String(reply.message || ''),
+              createdAt: new Date(reply.created_time).toISOString(),
+              fromPage: String(reply.from?.id || '') === page,
+              authorName: String(reply.from?.name || ''),
+            })),
+            hidden: !!comment.is_hidden,
+            canReply: comment.can_comment !== false,
+            canHide: !!comment.can_hide,
+          })
+        );
+    });
+  }
+
+  async inboxReply(
+    integration: Integration,
+    comment: { id: string; postId: string },
+    text: string
+  ) {
+    return this.automationReply(
+      integration,
+      { id: comment.id, postId: comment.postId, senderId: '' },
+      text
+    );
+  }
+
+  async inboxHide(integration: Integration, commentId: string, hidden: boolean) {
+    await this.fetch(
+      `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${encodeURIComponent(
+        commentId
+      )}?is_hidden=${hidden}&access_token=${integration.token}`,
+      {
+        method: 'POST',
+        signal: AbortSignal.timeout(60000),
+      },
+      'inbox hide'
+    );
   }
 
   async automationVerification(request: AutomationWebhookRequest) {

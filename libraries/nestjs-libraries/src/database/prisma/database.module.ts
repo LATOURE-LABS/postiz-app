@@ -70,6 +70,8 @@ import { AiUsageService } from '@gitroom/nestjs-libraries/database/prisma/ai-usa
 import { AiClientService } from '@gitroom/nestjs-libraries/ai/ai.client.service';
 import { CustomerAccessRepository } from '@gitroom/nestjs-libraries/database/prisma/customer-access/customer-access.repository';
 import { CustomerAccessService } from '@gitroom/nestjs-libraries/database/prisma/customer-access/customer-access.service';
+import { InboxRepository } from '@gitroom/nestjs-libraries/database/prisma/inbox/inbox.repository';
+import { InboxService } from '@gitroom/nestjs-libraries/database/prisma/inbox/inbox.service';
 
 @Global()
 @Module({
@@ -149,6 +151,8 @@ import { CustomerAccessService } from '@gitroom/nestjs-libraries/database/prisma
     AdminClientsService,
     CustomerAccessRepository,
     CustomerAccessService,
+    InboxRepository,
+    InboxService,
   ],
   get exports() {
     return this.providers;

@@ -18,9 +18,10 @@ export class InboxListDto {
   @IsString()
   customerId?: string;
 
+  // open: all but done (unread and read)
   @IsOptional()
-  @IsIn(['unread', 'read', 'done', 'all'])
-  status?: 'unread' | 'read' | 'done' | 'all' = 'all';
+  @IsIn(['unread', 'read', 'done', 'open', 'all'])
+  status?: 'unread' | 'read' | 'done' | 'open' | 'all' = 'all';
 
   @IsOptional()
   @IsString()

@@ -315,7 +315,7 @@ export class InboxService {
   async list(
     orgId: string,
     filter: InboxFilter,
-    status: InboxStatus | 'all' = 'all',
+    status: InboxStatus | 'open' | 'all' = 'all',
     cursor?: string
   ) {
     const after = this.decodeCursor(cursor);
@@ -333,7 +333,11 @@ export class InboxService {
         read.flatMap((channel) => channel.items)
       )
     )
-      .filter((item) => status === 'all' || item.status === status)
+      .filter(
+        (item) =>
+          status === 'all' ||
+          (status === 'open' ? item.status !== 'done' : item.status === status)
+      )
       .sort((a, b) =>
         a.createdAt === b.createdAt
           ? b.id.localeCompare(a.id)

@@ -74,11 +74,12 @@ export class InboxController {
   @Get('/count')
   async count(
     @GetOrgFromRequest() org: Organization,
-    @GetUserFromRequest() user: User
+    @GetUserFromRequest() user: User,
+    @Query() query: InboxScopeDto
   ) {
     return this._inboxService.count(
       org.id,
-      await this.filter(org, user, {})
+      await this.filter(org, user, query)
     );
   }
 

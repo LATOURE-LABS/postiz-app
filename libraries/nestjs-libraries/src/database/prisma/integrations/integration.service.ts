@@ -471,7 +471,8 @@ export class IntegrationService {
           network: integration.providerIdentifier,
           channelName: integration.name,
         },
-      }
+      },
+      { integrationId: integration.id }
     );
   }
 

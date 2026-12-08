@@ -533,7 +533,8 @@ export class AutomationService {
         orgId,
         `subscribe_${integration.id}`,
         integration.name,
-        'the platform did not accept the subscription to its comments, reconnect the channel to allow automations'
+        'the platform did not accept the subscription to its comments, reconnect the channel to allow automations',
+        integration.id
       ).catch(() => {});
       return false;
     }
@@ -829,7 +830,8 @@ export class AutomationService {
         orgId,
         `quota_${orgId}`,
         match.integration.name,
-        'all the automation runs of this month were used, upgrade the subscription to reach more people'
+        'all the automation runs of this month were used, upgrade the subscription to reach more people',
+        match.integration.id
       ).catch(() => {});
       return;
     }
@@ -991,12 +993,13 @@ export class AutomationService {
   }
 
   // one notification a day for the same problem, a failing channel fails
-  // every run
+  // every run. It names the channel: only the members who see it get it.
   private async notifyFailure(
     orgId: string,
     key: string,
     name: string,
-    reason: string
+    reason: string,
+    integrationId?: string
   ) {
     if (
       !(await ioRedis.set(`automation_failure:${key}`, '1', 'EX', 86400, 'NX'))
@@ -1012,7 +1015,9 @@ export class AutomationService {
       )}`,
       true,
       true,
-      'fail'
+      'fail',
+      undefined,
+      integrationId ? { integrationId } : undefined
     );
   }
 
@@ -1106,7 +1111,8 @@ export class AutomationService {
         run.organizationId,
         `permissions_${run.integrationId}`,
         integration.name,
-        'the channel is missing the permissions of this automation, reconnect it to allow replies and private messages'
+        'the channel is missing the permissions of this automation, reconnect it to allow replies and private messages',
+        run.integrationId
       );
     }
 
@@ -1147,7 +1153,8 @@ export class AutomationService {
         run.organizationId,
         `quota_${run.organizationId}`,
         integration.name,
-        'all the automation runs of this month were used, upgrade the subscription to reach more people'
+        'all the automation runs of this month were used, upgrade the subscription to reach more people',
+        run.integrationId
       );
       return skip('All the automation runs of this month were used');
     }
@@ -1208,7 +1215,8 @@ export class AutomationService {
         run.organizationId,
         `${run.integrationId}_${(err as ApplicationFailure)?.type || 'other'}`,
         integration.name,
-        reason
+        reason,
+        run.integrationId
       );
     }
   }

@@ -36,6 +36,22 @@ import {
   RefreshToken,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { isTrialEnabled } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
+import { Context } from '@temporalio/activity';
+
+// The post a post workflow publishes: its id is `post_<postId>`, with a
+// random suffix for the posts of a repeated or later run
+export const postOfWorkflow = (): string | undefined => {
+  try {
+    const { workflowExecution, workflowType } = Context.current().info;
+    if (!workflowType?.startsWith('postWorkflow')) {
+      return undefined;
+    }
+    return /^post_([^_]+)/.exec(workflowExecution.workflowId)?.[1];
+  } catch (err) {
+    // outside an activity
+    return undefined;
+  }
+};
 
 // Drops fields the workflow and downstream activities never read — biggest wins are `error` (grows per retry) and `childrenPost` (Prisma side-loads it on every recursive row).
 function slimPost(post: any) {
@@ -540,6 +556,9 @@ export class PostActivity {
     );
   }
 
+  // The notifications of the post workflows are about the channel of their
+  // post: the post is read here, from the notification or from the id of the
+  // workflow, so the workflows (and their history) stay as they are
   @ActivityMethod()
   async inAppNotification(
     orgId: string,
@@ -555,7 +574,9 @@ export class PostActivity {
       message,
       sendEmail,
       digest,
-      type
+      type,
+      undefined,
+      { postId: postOfWorkflow() }
     );
   }
 
@@ -577,7 +598,11 @@ export class PostActivity {
       sendEmail,
       digest,
       type,
-      details
+      details,
+      {
+        postId:
+          (details?.params as { postId?: string })?.postId || postOfWorkflow(),
+      }
     );
   }
 

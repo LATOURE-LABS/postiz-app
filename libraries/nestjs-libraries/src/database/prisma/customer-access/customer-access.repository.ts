@@ -130,6 +130,27 @@ export class CustomerAccessRepository {
     });
   }
 
+  // the channel of each post, deleted ones included (what a notification
+  // about a post was about)
+  postsChannels(orgId: string, ids: string[]) {
+    if (!ids.length) {
+      return Promise.resolve([]);
+    }
+
+    return this._post.model.post.findMany({
+      where: {
+        organizationId: orgId,
+        id: {
+          in: ids,
+        },
+      },
+      select: {
+        id: true,
+        integrationId: true,
+      },
+    });
+  }
+
   // the posts with these ids or in these groups, with their channel's customer
   postsCustomers(orgId: string, posts: { ids?: string[]; groups?: string[] }) {
     const ids = posts.ids || [];

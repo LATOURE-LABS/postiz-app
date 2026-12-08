@@ -14,10 +14,10 @@ export class NotificationsController {
     @GetUserFromRequest() user: User,
     @GetOrgFromRequest() organization: Organization
   ) {
-    return this._notificationsService.getMainPageCount(
-      organization.id,
-      user.id
-    );
+    return this._notificationsService.getMainPageCount({
+      org: organization,
+      user,
+    });
   }
 
   @Get('/list')
@@ -25,9 +25,9 @@ export class NotificationsController {
     @GetUserFromRequest() user: User,
     @GetOrgFromRequest() organization: Organization
   ) {
-    return this._notificationsService.getNotifications(
-      organization.id,
-      user.id
-    );
+    return this._notificationsService.getNotifications({
+      org: organization,
+      user,
+    });
   }
 }

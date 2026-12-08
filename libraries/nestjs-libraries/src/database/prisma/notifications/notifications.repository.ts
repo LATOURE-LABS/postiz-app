@@ -36,18 +36,43 @@ export class NotificationsRepository {
     };
   }
 
+  // the unread ones, with what they are about, to count those a member sees
+  async getUnread(organizationId: string, userId: string) {
+    const { lastReadNotifications } = (await this.getLastReadNotification(
+      userId
+    ))!;
+
+    return this._notifications.model.notifications.findMany({
+      where: {
+        organizationId,
+        createdAt: {
+          gt: lastReadNotifications!,
+        },
+      },
+      select: {
+        params: true,
+      },
+    });
+  }
+
+  // `integrationId`: the channel it is about, kept with its values so a
+  // member only sees the notifications of the customers they can see
   async createNotification(
     organizationId: string,
     content: string,
-    details?: { type: string; params?: Record<string, any> }
+    details?: { type: string; params?: Record<string, any> },
+    integrationId?: string
   ) {
+    const params = {
+      ...(details?.params || {}),
+      ...(integrationId ? { integrationId } : {}),
+    };
     await this._notifications.model.notifications.create({
       data: {
         organizationId,
         content,
-        ...(details
-          ? { type: details.type, params: details.params || undefined }
-          : {}),
+        ...(details ? { type: details.type } : {}),
+        ...(Object.keys(params).length ? { params } : {}),
       },
     });
   }
@@ -99,10 +124,23 @@ export class NotificationsRepository {
     };
   }
 
-  async getNotifications(organizationId: string, userId: string) {
+  // The latest notifications, from `skip`. Reading them marks them read,
+  // unless `markRead` is false (the next pages of the same reading).
+  async getNotifications(
+    organizationId: string,
+    userId: string,
+    page: { skip?: number; take?: number; markRead?: boolean } = {}
+  ) {
     const { lastReadNotifications } = (await this.getLastReadNotification(
       userId
     ))!;
+
+    if (page.markRead === false) {
+      return {
+        lastReadNotifications,
+        notifications: await this.latest(organizationId, page.skip, page.take),
+      };
+    }
 
     await this._user.model.user.update({
       where: {
@@ -115,21 +153,26 @@ export class NotificationsRepository {
 
     return {
       lastReadNotifications,
-      notifications: await this._notifications.model.notifications.findMany({
-        orderBy: {
-          createdAt: 'desc',
-        },
-        take: 10,
-        where: {
-          organizationId,
-        },
-        select: {
-          createdAt: true,
-          content: true,
-          type: true,
-          params: true,
-        },
-      }),
+      notifications: await this.latest(organizationId, page.skip, page.take),
     };
+  }
+
+  private latest(organizationId: string, skip = 0, take = 10) {
+    return this._notifications.model.notifications.findMany({
+      orderBy: {
+        createdAt: 'desc',
+      },
+      skip,
+      take,
+      where: {
+        organizationId,
+      },
+      select: {
+        createdAt: true,
+        content: true,
+        type: true,
+        params: true,
+      },
+    });
   }
 }

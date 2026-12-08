@@ -19,6 +19,12 @@ export interface BrandActor {
   user: { id: string };
 }
 
+// what an item is about: a channel, or a post of a channel
+export interface ChannelRef {
+  integrationId?: string | null;
+  postId?: string | null;
+}
+
 // 403 { message, section: 'brand_access' }
 export class BrandAccessException extends HttpException {
   constructor(message = 'You do not have access to this brand.') {
@@ -100,6 +106,98 @@ export class CustomerAccessService {
     )
       .filter((channel) => this.allows(brands, channel.customerId, 'read'))
       .map((channel) => channel.id);
+  }
+
+  // Things about a channel (notifications): the channel is given, or found
+  // from the post it is about. Whether the access sees each item; an item
+  // about no channel, or about a post that no longer exists, is always seen.
+  async seesChannelItems(
+    orgId: string,
+    brands: BrandAccess[] | null,
+    items: ChannelRef[]
+  ): Promise<boolean[]> {
+    if (!brands) {
+      return items.map(() => true);
+    }
+
+    const channelOf = await this.channelsOfRefs(orgId, items);
+    const channels = [...new Set([...channelOf.values()])];
+    const customers = new Map(
+      (channels.length
+        ? await this._customerAccessRepository.channelsCustomers(
+            orgId,
+            channels
+          )
+        : []
+      ).map((channel) => [channel.id, channel.customerId])
+    );
+
+    return items.map((_item, index) => {
+      const channel = channelOf.get(index);
+      return !channel || this.allows(brands, customers.get(channel), 'read');
+    });
+  }
+
+  // the channel of a post, undefined when the post doesn't exist
+  async channelOfPost(orgId: string, postId: string) {
+    return (await this.channelsOfRefs(orgId, [{ postId }])).get(0);
+  }
+
+  // The members, among these, who see a channel: the admins, the members
+  // without access rows, and the members with access to its customer
+  async channelAudience(
+    orgId: string,
+    integrationId: string,
+    members: { id: string; role?: string | null }[]
+  ) {
+    const limited = members
+      .filter((member) => member.role === 'USER')
+      .map((member) => member.id);
+    const rows = await this.teamBrands(orgId, limited);
+    const customerId = rows.size
+      ? (
+          await this._customerAccessRepository.channelsCustomers(orgId, [
+            integrationId,
+          ])
+        )[0]?.customerId
+      : undefined;
+
+    return new Set(
+      members
+        .filter(
+          (member) =>
+            member.role !== 'USER' ||
+            this.allows(rows.get(member.id) || null, customerId, 'read')
+        )
+        .map((member) => member.id)
+    );
+  }
+
+  // by the index of each item, its channel when it has one
+  private async channelsOfRefs(orgId: string, items: ChannelRef[]) {
+    const postIds = [
+      ...new Set(
+        items
+          .filter((item) => !item.integrationId && item.postId)
+          .map((item) => item.postId as string)
+      ),
+    ];
+    const ofPost = new Map(
+      (postIds.length
+        ? await this._customerAccessRepository.postsChannels(orgId, postIds)
+        : []
+      ).map((post) => [post.id, post.integrationId])
+    );
+
+    const channelOf = new Map<number, string>();
+    items.forEach((item, index) => {
+      const channel =
+        item.integrationId || (item.postId && ofPost.get(item.postId));
+      if (channel) {
+        channelOf.set(index, channel);
+      }
+    });
+    return channelOf;
   }
 
   async checkCustomer(actor: BrandActor, customerId: string, need: BrandNeed) {

@@ -36,6 +36,7 @@ import {
   EncryptionService,
   integrationEncryptedFields,
 } from '@gitroom/nestjs-libraries/services/encryption.service';
+import { BrandVoice } from '@gitroom/nestjs-libraries/dtos/integrations/customer.voice.dto';
 
 dayjs.extend(utc);
 
@@ -1097,6 +1098,63 @@ export class IntegrationService {
 
   customers(orgId: string) {
     return this._integrationRepository.customers(orgId);
+  }
+
+  // the stored voice of a customer, null when none or unreadable
+  parseVoice(voice?: string | null): BrandVoice | null {
+    try {
+      const parsed = JSON.parse(voice || 'null');
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  // the customers with their voice, for the dashboard
+  async customersWithVoice(orgId: string) {
+    return (await this._integrationRepository.customers(orgId)).map(
+      (customer) => ({
+        ...customer,
+        voice: this.parseVoice(customer.voice),
+      })
+    );
+  }
+
+  // the voice of a customer of the organization, 404 for another one
+  async customerVoice(orgId: string, id: string) {
+    const customer = await this._integrationRepository.getCustomer(orgId, id);
+    if (!customer) {
+      throw new HttpException('Customer not found', HttpStatus.NOT_FOUND);
+    }
+    return this.parseVoice(customer.voice);
+  }
+
+  // null removes it; only the known fields are kept
+  async updateCustomerVoice(
+    orgId: string,
+    id: string,
+    voice: BrandVoice | null
+  ) {
+    if (!(await this._integrationRepository.getCustomer(orgId, id))) {
+      throw new HttpException('Customer not found', HttpStatus.NOT_FOUND);
+    }
+    const saved: BrandVoice | null = voice
+      ? {
+          description: voice.description,
+          tone: voice.tone,
+          use: voice.use,
+          avoid: voice.avoid,
+          examples: voice.examples,
+          language: voice.language,
+          emojis: voice.emojis,
+        }
+      : null;
+    await this._integrationRepository.updateCustomerVoice(
+      orgId,
+      id,
+      saved ? JSON.stringify(saved) : null
+    );
+    return { voice: saved };
   }
 
   // a customer without channels yet

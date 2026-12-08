@@ -47,4 +47,11 @@ export class AiTextDto {
   @IsOptional()
   @Matches(/^[a-zA-Z]{2,3}(-[a-zA-Z]{2,4})?$/)
   language?: string;
+
+  // the customer (brand) the text is for: its voice, when it has one, is
+  // followed
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  customerId?: string;
 }

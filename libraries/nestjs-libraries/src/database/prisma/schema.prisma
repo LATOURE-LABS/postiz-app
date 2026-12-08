@@ -379,6 +379,9 @@ model Customer {
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   deletedAt    DateTime?
+  // how the AI writes for this customer, JSON (description, tone, use,
+  // avoid, examples, language, emojis), null for none
+  voice        String?       @db.Text
   organization Organization  @relation(fields: [orgId], references: [id])
   integrations Integration[]
   access       CustomerAccess[]

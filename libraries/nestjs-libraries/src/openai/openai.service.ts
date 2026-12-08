@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { shuffle } from 'lodash';
 import * as z from 'zod/v4';
 import { AiClientService } from '@gitroom/nestjs-libraries/ai/ai.client.service';
+import { BrandVoice } from '@gitroom/nestjs-libraries/dtos/integrations/customer.voice.dto';
 
 // Text features run on Claude (the model picked in /admin/ai), images on
 // OpenAI. The class keeps its name: it is injected in many places.
@@ -198,13 +199,16 @@ Write in the language of the content.`,
 
   // One change asked on the text of a post (the editor's writing assistant);
   // null when Claude declined
-  async reworkText(body: {
-    action: string;
-    text?: string;
-    provider?: string;
-    instruction?: string;
-    language?: string;
-  }) {
+  async reworkText(
+    body: {
+      action: string;
+      text?: string;
+      provider?: string;
+      instruction?: string;
+      language?: string;
+    },
+    voice?: BrandVoice | null
+  ) {
     const tasks: Record<string, string> = {
       write:
         'Write a social media post from the instruction, in the language of the instruction.',
@@ -232,6 +236,7 @@ Write in the language of the content.`,
           : '',
         'The post may be HTML from a rich text editor: answer in the same format, using only the tags it already uses (paragraphs stay paragraphs). Plain text stays plain text.',
         'Answer with the post only, no comment or quotes around it.',
+        ...this.brandVoiceRules(voice, body.action),
       ]
         .filter(Boolean)
         .join('\n'),
@@ -244,6 +249,52 @@ Write in the language of the content.`,
     );
 
     return parsed?.text ?? null;
+  }
+
+  // How the brand writes, given by the organization. The examples show the
+  // style only and are never copied.
+  private brandVoiceRules(
+    voice: BrandVoice | null | undefined,
+    action: string
+  ): string[] {
+    if (!voice) {
+      return [];
+    }
+
+    const list = (values: string[]) =>
+      (values || []).map((value) => `"${value}"`).join(', ');
+    const emojis = {
+      none: 'Use no emoji.',
+      few: 'Use a few emojis, at most one or two.',
+      many: 'Use emojis generously.',
+    };
+
+    return [
+      'Follow the voice of the brand the post is for, as far as the task lets you change the text:',
+      voice.description
+        ? `- About the brand and its voice: ${voice.description}`
+        : '',
+      voice.tone?.length ? `- Tone: ${voice.tone.join(', ')}.` : '',
+      voice.use?.length
+        ? `- Words or phrases to use when they fit: ${list(voice.use)}.`
+        : '',
+      voice.avoid?.length
+        ? `- Words or phrases never to use: ${list(voice.avoid)}.`
+        : '',
+      // a translation keeps its target language
+      voice.language && action !== 'translate'
+        ? `- Write in ${voice.language === 'fr' ? 'French' : 'English'}.`
+        : '',
+      voice.emojis ? `- ${emojis[voice.emojis]}` : '',
+      ...(voice.examples?.length
+        ? [
+            '- Posts of the brand, to show its style only. Never copy them, nor any of their sentences, facts, prices, dates or offers:',
+            ...voice.examples.map(
+              (example, index) => `Example ${index + 1}:\n${example}`
+            ),
+          ]
+        : []),
+    ];
   }
 
   async generateSlidesFromText(text: string) {

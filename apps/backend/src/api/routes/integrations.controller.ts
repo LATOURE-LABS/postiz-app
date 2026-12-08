@@ -27,6 +27,7 @@ import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/po
 import { IntegrationTimeDto } from '@gitroom/nestjs-libraries/dtos/integrations/integration.time.dto';
 import { IntegrationNameDto } from '@gitroom/nestjs-libraries/dtos/integrations/integration.name.dto';
 import { CustomerNameDto } from '@gitroom/nestjs-libraries/dtos/integrations/customer.name.dto';
+import { CustomerVoiceDto } from '@gitroom/nestjs-libraries/dtos/integrations/customer.voice.dto';
 import { PlugDto } from '@gitroom/nestjs-libraries/dtos/plugs/plug.dto';
 import {
   Disconnect,
@@ -123,8 +124,28 @@ export class IntegrationsController {
   ) {
     return this._customerAccessService.visible(
       await this._customerAccessService.brands({ org, user }),
-      await this._integrationService.customers(org.id),
+      await this._integrationService.customersWithVoice(org.id),
       (customer) => customer.id
+    );
+  }
+
+  // how the AI writes for the customer, null removes it
+  @Put('/customers/:id/voice')
+  async updateCustomerVoice(
+    @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
+    @Param('id') id: string,
+    @Body() body: CustomerVoiceDto
+  ) {
+    await this._customerAccessService.checkCustomer(
+      { org, user },
+      id,
+      'publish'
+    );
+    return this._integrationService.updateCustomerVoice(
+      org.id,
+      id,
+      body.voice
     );
   }
 

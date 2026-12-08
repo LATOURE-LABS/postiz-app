@@ -864,6 +864,21 @@ export class IntegrationRepository {
     });
   }
 
+  updateCustomerVoice(orgId: string, id: string, voice: string | null) {
+    return this._customers.model.customer.update({
+      where: {
+        id,
+        orgId,
+      },
+      data: {
+        voice,
+      },
+      select: {
+        id: true,
+      },
+    });
+  }
+
   // soft delete: the channels of the customer stay connected, without customer
   deleteCustomer(orgId: string, id: string) {
     return this._customers.model.customer.update({
@@ -906,7 +921,11 @@ export class IntegrationRepository {
         refreshToken: true,
       },
       include: {
-        customer: true,
+        customer: {
+          omit: {
+            voice: true,
+          },
+        },
       },
     });
   }

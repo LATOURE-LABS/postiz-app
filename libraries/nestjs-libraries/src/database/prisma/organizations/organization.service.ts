@@ -206,8 +206,22 @@ export class OrganizationService {
     return this._organizationRepository.updateApiKey(orgId);
   }
 
-  getTeam(orgId: string) {
-    return this._organizationRepository.getTeam(orgId);
+  // the members with their name and the url of their picture
+  async getTeam(orgId: string) {
+    const team = await this._organizationRepository.getTeam(orgId);
+    return (
+      team && {
+        ...team,
+        users: team.users.map(({ user: { picture, ...user }, ...member }) => ({
+          ...member,
+          user: {
+            ...user,
+            name: user.name || null,
+            picture: picture?.path || null,
+          },
+        })),
+      }
+    );
   }
 
   async setStreak(organizationId: string, type: 'start' | 'end') {

@@ -69,6 +69,7 @@ export interface IAuthenticator {
     id: string,
     accessToken: string
   ): Promise<{ id: string; url: string }[]>;
+  audienceHours?(integration: Integration): Promise<number[][] | undefined>; // How many followers are online by weekday (row 0 = Monday) and UTC hour (7 x 24) over the last days the platform keeps, undefined when it has nothing
 }
 
 export interface AnalyticsBreakdown {

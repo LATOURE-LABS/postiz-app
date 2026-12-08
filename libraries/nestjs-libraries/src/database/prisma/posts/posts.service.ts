@@ -20,7 +20,7 @@ import {
 import { GetPostsDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.dto';
 import { GetPostsListDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.list.dto';
 import { SearchPostsDto } from '@gitroom/nestjs-libraries/dtos/posts/search.posts.dto';
-import { groupBy, shuffle, uniqBy } from 'lodash';
+import { chunk, groupBy, shuffle, uniqBy } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
 import { CreateGeneratedPostsDto } from '@gitroom/nestjs-libraries/dtos/generator/create.generated.posts.dto';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
@@ -487,6 +487,186 @@ export class PostsService {
     }
 
     return list;
+  }
+
+  // When the channel's audience is the most present (online followers, on
+  // the platforms that tell) or else reacts the most to its posts (the
+  // reactions to its last posts published here). A 7 x 24 grid of scores
+  // from 0 to 1, row 0 Monday, UTC hours, cached 24 hours per channel.
+  async bestTimes(orgId: string, integrationId: string) {
+    const integration = await this._integrationService.getIntegrationById(
+      orgId,
+      integrationId
+    );
+    if (!integration || integration.deletedAt) {
+      throw new NotFoundException('Channel not found');
+    }
+
+    if (integration.refreshNeeded) {
+      return {
+        ...this.noBestTimes(null, 90),
+        reason: 'refresh_needed' as const,
+      };
+    }
+
+    const key = `best-times:${integration.id}`;
+    const cached = await ioRedis.get(key);
+    if (cached) {
+      return JSON.parse(cached);
+    }
+
+    const provider = this._integrationManager.getSocialIntegration(
+      integration.providerIdentifier
+    );
+
+    const audience = provider?.audienceHours
+      ? await provider.audienceHours(integration).catch((): undefined => undefined)
+      : undefined;
+
+    const result = audience
+      ? {
+          source: 'audience' as const,
+          ...this.bestTimesGrid(audience),
+          basedOn: { posts: null as number | null, days: 30 },
+          updatedAt: new Date().toISOString(),
+        }
+      : await this.bestTimesFromHistory(
+          orgId,
+          integration.id,
+          !!provider?.postAnalytics
+        );
+
+    await ioRedis.set(key, JSON.stringify(result), 'EX', 24 * 3600);
+    return result;
+  }
+
+  private noBestTimes(posts: number | null, days: number) {
+    return {
+      source: 'none' as const,
+      grid: null as number[][] | null,
+      top: [] as { weekday: number; hour: number; score: number }[],
+      basedOn: { posts, days },
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  // The reactions (likes, comments, shares) to the channel's last 50 posts
+  // of 90 days, each relative to the channel's average, by weekday and UTC
+  // hour of publication, smoothed on the neighbor hours. At least 10 posts.
+  private async bestTimesFromHistory(
+    orgId: string,
+    integrationId: string,
+    hasPostAnalytics: boolean
+  ) {
+    const days = 90;
+    const posts = hasPostAnalytics
+      ? await this._postRepository.getPublishedPostsByIntegration(
+          orgId,
+          integrationId,
+          dayjs().subtract(days, 'day').toDate(),
+          50
+        )
+      : [];
+    if (posts.length < 10) {
+      return this.noBestTimes(posts.length, days);
+    }
+
+    const reactions: { date: Date; total: number }[] = [];
+    for (const group of chunk(posts, 5)) {
+      await Promise.all(
+        group.map(async (post) => {
+          const analytics = await this.checkPostAnalytics(
+            orgId,
+            post.id,
+            days
+          ).catch((): AnalyticsData[] => []);
+          if (!Array.isArray(analytics) || !analytics.length) {
+            return;
+          }
+          const value = (key: string) => {
+            const metric = analytics.find((m) => m.key === key);
+            const total = Number(
+              metric?.total ?? metric?.data?.[metric.data.length - 1]?.total
+            );
+            return Number.isFinite(total) ? total : 0;
+          };
+          reactions.push({
+            date: post.publishDate,
+            // likes, or the reactions of the platforms that have more than likes
+            total:
+              (analytics.some((m) => m.key === 'likes')
+                ? value('likes')
+                : value('reactions')) +
+              value('comments') +
+              value('shares'),
+          });
+        })
+      );
+    }
+
+    const average =
+      reactions.reduce((all, post) => all + post.total, 0) /
+      (reactions.length || 1);
+    if (reactions.length < 10 || !average) {
+      return this.noBestTimes(reactions.length, days);
+    }
+
+    const sum = [...new Array(7)].map(() => new Array(24).fill(0));
+    const count = [...new Array(7)].map(() => new Array(24).fill(0));
+    for (const post of reactions) {
+      const at = dayjs.utc(post.date);
+      const weekday = (at.day() + 6) % 7;
+      sum[weekday][at.hour()] += post.total / average;
+      count[weekday][at.hour()] += 1;
+    }
+
+    // a slot gets a quarter of each neighbor hour (the week wraps around);
+    // a slot with less than one post is scored as if it had one, so a
+    // single post weighs less than several
+    const smooth = (grid: number[][]) => {
+      const flat = grid.flat();
+      return grid.map((row, weekday) =>
+        row.map((value, hour) => {
+          const at = weekday * 24 + hour;
+          return (
+            value * 0.5 +
+            flat[(at + 167) % 168] * 0.25 +
+            flat[(at + 1) % 168] * 0.25
+          );
+        })
+      );
+    };
+    const smoothSum = smooth(sum);
+    const smoothCount = smooth(count);
+    const scores = smoothSum.map((row, weekday) =>
+      row.map((value, hour) => value / Math.max(smoothCount[weekday][hour], 1))
+    );
+
+    return {
+      source: 'history' as const,
+      ...this.bestTimesGrid(scores),
+      basedOn: { posts: reactions.length as number | null, days },
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  // the grid from 0 to 1 and its 5 best slots
+  private bestTimesGrid(values: number[][]) {
+    const max = Math.max(...values.flat(), 0);
+    const grid = values.map((row) =>
+      row.map((value) =>
+        max > 0 ? Math.round((Math.max(value, 0) / max) * 1000) / 1000 : 0
+      )
+    );
+    const top = grid
+      .flatMap((row, weekday) =>
+        row.map((score, hour) => ({ weekday, hour, score }))
+      )
+      .filter((slot) => slot.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 5);
+
+    return { grid, top };
   }
 
   async getStatistics(orgId: string, id: string) {

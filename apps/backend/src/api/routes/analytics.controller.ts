@@ -50,6 +50,21 @@ export class AnalyticsController {
     );
   }
 
+  // when to publish on the channel, from its audience or its last posts
+  @Get('/:integration/best-times')
+  async getBestTimes(
+    @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
+    @Param('integration') integration: string
+  ) {
+    await this._customerAccessService.checkChannels(
+      { org, user },
+      [integration],
+      'read'
+    );
+    return this._postsService.bestTimes(org.id, integration);
+  }
+
   @Get('/post/:postId')
   async getPostAnalytics(
     @GetOrgFromRequest() org: Organization,

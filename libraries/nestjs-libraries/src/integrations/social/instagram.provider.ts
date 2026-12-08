@@ -1763,6 +1763,51 @@ export class InstagramProvider
     }
   }
 
+  // online_followers: the followers online at each hour of the last 30 days
+  // (accounts with 100 followers or more). Each value is the day that ends
+  // at end_time, keyed by its hours from 0 to 23.
+  async audienceHours(
+    integration: Integration,
+    type = 'graph.facebook.com'
+  ): Promise<number[][] | undefined> {
+    const [accessToken] = integration.token.split('___');
+    const until = Math.floor(Date.now() / 1000);
+    const since = until - 30 * 86400;
+    const { data } = await (
+      await fetch(
+        `https://${type}/${META_GRAPH_API_VERSION}/${integration.internalId}/insights?metric=online_followers&period=lifetime&since=${since}&until=${until}&access_token=${accessToken}`,
+        { signal: AbortSignal.timeout(30000) }
+      )
+    ).json();
+
+    const sum = [...new Array(7)].map(() => new Array(24).fill(0));
+    const count = [...new Array(7)].map(() => new Array(24).fill(0));
+    for (const day of data?.[0]?.values || []) {
+      const end = new Date(day?.end_time).getTime();
+      if (!Number.isFinite(end) || !day?.value || typeof day.value !== 'object') {
+        continue;
+      }
+      for (const [hour, followers] of Object.entries(day.value)) {
+        if (!Number.isFinite(Number(followers))) {
+          continue;
+        }
+        const at = new Date(end - 86400000 + Number(hour) * 3600000);
+        const weekday = (at.getUTCDay() + 6) % 7;
+        sum[weekday][at.getUTCHours()] += Number(followers);
+        count[weekday][at.getUTCHours()] += 1;
+      }
+    }
+
+    const grid = sum.map((row, weekday) =>
+      row.map((total, hour) =>
+        count[weekday][hour] ? total / count[weekday][hour] : 0
+      )
+    );
+    return grid.some((row) => row.some((value) => value > 0))
+      ? grid
+      : undefined;
+  }
+
   async automationVerification(
     request: AutomationWebhookRequest,
     secret = process.env.FACEBOOK_APP_SECRET

@@ -345,6 +345,10 @@ export class InstagramStandaloneProvider
     );
   }
 
+  async audienceHours(integration: Integration) {
+    return instagramProvider.audienceHours(integration, 'graph.instagram.com');
+  }
+
   async automationVerification(request: AutomationWebhookRequest) {
     return instagramProvider.automationVerification(
       request,

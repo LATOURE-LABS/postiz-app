@@ -15,7 +15,8 @@ export class OrganizationRepository {
   constructor(
     private _organization: PrismaRepository<'organization'>,
     private _userOrg: PrismaRepository<'userOrganization'>,
-    private _user: PrismaRepository<'user'>
+    private _user: PrismaRepository<'user'>,
+    private _teamInvitation: PrismaRepository<'teamInvitation'>
   ) {}
 
   createMaxUser(id: string, name: string, saasName: string, email: string) {
@@ -239,6 +240,21 @@ export class OrganizationRepository {
     });
   }
 
+  updateName(orgId: string, name: string) {
+    return this._organization.model.organization.update({
+      where: {
+        id: orgId,
+      },
+      data: {
+        name,
+      },
+      select: {
+        id: true,
+        name: true,
+      },
+    });
+  }
+
   updateApiKey(orgId: string) {
     return this._organization.model.organization.update({
       where: {
@@ -436,21 +452,7 @@ export class OrganizationRepository {
       return false;
     }
 
-    const checkForSubscription =
-      await this._organization.model.organization.findFirst({
-        where: {
-          id: orgId,
-        },
-        select: {
-          subscription: true,
-        },
-      });
-
-    if (
-      arePlansEnforced() &&
-      checkForSubscription?.subscription?.subscriptionTier ===
-        SubscriptionTier.STANDARD
-    ) {
+    if (!(await this.acceptsMembers(orgId))) {
       return false;
     }
 
@@ -472,6 +474,153 @@ export class OrganizationRepository {
     });
 
     return create;
+  }
+
+  // whether the organization can take one more member
+  async acceptsMembers(orgId: string) {
+    const checkForSubscription =
+      await this._organization.model.organization.findFirst({
+        where: {
+          id: orgId,
+          deletedAt: null,
+        },
+        select: {
+          subscription: true,
+        },
+      });
+
+    return (
+      !!checkForSubscription &&
+      !(
+        arePlansEnforced() &&
+        checkForSubscription.subscription?.subscriptionTier ===
+          SubscriptionTier.STANDARD
+      )
+    );
+  }
+
+  isMember(userId: string, orgId: string) {
+    return this._userOrg.model.userOrganization.findFirst({
+      where: {
+        userId,
+        organizationId: orgId,
+      },
+      select: {
+        id: true,
+      },
+    });
+  }
+
+  // a user who joined with this invitation id
+  isInviteUsed(inviteId: string) {
+    return this._user.model.user.findFirst({
+      where: {
+        inviteId,
+      },
+      select: {
+        id: true,
+      },
+    });
+  }
+
+  createInvitation(data: {
+    id: string;
+    organizationId: string;
+    email?: string;
+    role: 'USER' | 'ADMIN';
+    expiresAt: Date;
+  }) {
+    return this._teamInvitation.model.teamInvitation.create({
+      data: {
+        id: data.id,
+        organizationId: data.organizationId,
+        email: data.email || null,
+        role: data.role,
+        expiresAt: data.expiresAt,
+      },
+      select: {
+        id: true,
+      },
+    });
+  }
+
+  getInvitation(id: string) {
+    return this._teamInvitation.model.teamInvitation.findUnique({
+      where: {
+        id,
+      },
+    });
+  }
+
+  // invitations neither used, cancelled nor expired, newest first
+  pendingInvitations(orgId: string) {
+    return this._teamInvitation.model.teamInvitation.findMany({
+      where: {
+        organizationId: orgId,
+        acceptedAt: null,
+        deletedAt: null,
+        expiresAt: {
+          gt: new Date(),
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        createdAt: true,
+        expiresAt: true,
+      },
+    });
+  }
+
+  cancelInvitation(orgId: string, id: string) {
+    return this._teamInvitation.model.teamInvitation.updateMany({
+      where: {
+        id,
+        organizationId: orgId,
+        acceptedAt: null,
+        deletedAt: null,
+      },
+      data: {
+        deletedAt: new Date(),
+      },
+    });
+  }
+
+  acceptInvitation(id: string) {
+    return this._teamInvitation.model.teamInvitation.updateMany({
+      where: {
+        id,
+        acceptedAt: null,
+      },
+      data: {
+        acceptedAt: new Date(),
+      },
+    });
+  }
+
+  // a user without organization, who joins one with an invitation
+  createUser(
+    body: Omit<CreateOrgUserDto, 'providerToken'> & { providerId?: string },
+    hasEmail: boolean,
+    ip: string,
+    userAgent: string
+  ) {
+    return this._user.model.user.create({
+      data: {
+        activated: body.provider !== 'LOCAL' || !hasEmail,
+        email: body.email,
+        password: body.password ? AuthService.hashPassword(body.password) : '',
+        providerName: body.provider,
+        providerId: body.providerId || '',
+        timezone: 0,
+        ip,
+        agent: userAgent,
+      },
+    });
   }
 
   async createOrgAndUser(

@@ -49,6 +49,29 @@ export class SettingsController {
     return this._organizationService.inviteTeamMember(org, user, body);
   }
 
+  // invitations not used, cancelled nor expired, newest first
+  @Get('/team/invitations')
+  @CheckPolicies(
+    [AuthorizationActions.Create, Sections.TEAM_MEMBERS],
+    [AuthorizationActions.Create, Sections.ADMIN]
+  )
+  getInvitations(@GetOrgFromRequest() org: Organization) {
+    return this._organizationService.pendingInvitations(org.id);
+  }
+
+  // the link of a cancelled invitation stops working
+  @Delete('/team/invitations/:id')
+  @CheckPolicies(
+    [AuthorizationActions.Create, Sections.TEAM_MEMBERS],
+    [AuthorizationActions.Create, Sections.ADMIN]
+  )
+  cancelInvitation(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string
+  ) {
+    return this._organizationService.cancelInvitation(org.id, id);
+  }
+
   @Post('/team/add')
   async addTeamMember(
     @GetUserFromRequest() user: User,

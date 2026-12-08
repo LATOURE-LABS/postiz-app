@@ -71,6 +71,11 @@ const getErrorMessage = (error: {
         default:
           return 'You have reached the maximum number of generated videos for your subscription. Please upgrade your subscription to generate more videos.';
       }
+    case Sections.TEAM_MEMBERS:
+      switch (error.action) {
+        default:
+          return 'Team members are not included in your subscription. Please upgrade your subscription to invite team members.';
+      }
     case Sections.ADMIN:
       switch (error.action) {
         default:

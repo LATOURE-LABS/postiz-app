@@ -49,6 +49,7 @@ model Organization {
   oauthApp            OAuthApp[]
   oauthAuthorizations OAuthAuthorization[]
   aiUsage             AiUsage[]
+  teamInvitations     TeamInvitation[]
 
   @@index([apiKey])
   @@index([streakSince])
@@ -1989,4 +1990,21 @@ model AiUsage {
 
   @@index([organizationId, createdAt])
   @@index([createdAt])
+}
+
+// Team invitations made from the settings (POST /settings/team). The link
+// carries the id: a cancelled (deletedAt) or expired invitation is refused
+// when someone joins with it.
+model TeamInvitation {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  email          String?
+  role           Role
+  createdAt      DateTime     @default(now())
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  deletedAt      DateTime?
+
+  @@index([organizationId, expiresAt])
 }

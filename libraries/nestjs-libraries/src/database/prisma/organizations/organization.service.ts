@@ -1,5 +1,5 @@
 import { CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
-import { HttpException, Injectable } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.repository';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { AddTeamMemberDto } from '@gitroom/nestjs-libraries/dtos/settings/add.team.member.dto';
@@ -15,6 +15,24 @@ import { brandName } from '@gitroom/helpers/utils/brand';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { Organization, ShortLinkPreference, User } from '@prisma/client';
 import { AutopostService } from '@gitroom/nestjs-libraries/database/prisma/autopost/autopost.service';
+
+// Why an invitation cannot be used: the link is unreadable or not for this
+// organization, it expired, it was cancelled or already used, the user is
+// already a member, or the organization cannot take more members
+export type InvitationRefusal =
+  | 'invalid'
+  | 'expired'
+  | 'cancelled'
+  | 'used'
+  | 'already_member'
+  | 'unavailable';
+
+export interface Invitation {
+  id: string;
+  orgId: string;
+  role: 'USER' | 'ADMIN';
+  email?: string;
+}
 
 @Injectable()
 export class OrganizationService {
@@ -35,6 +53,20 @@ export class OrganizationService {
     );
   }
 
+  // a user without organization, joining one with an invitation
+  createUser(
+    body: Omit<CreateOrgUserDto, 'providerToken'> & { providerId?: string },
+    ip: string,
+    userAgent: string
+  ) {
+    return this._organizationRepository.createUser(
+      body,
+      this._notificationsService.hasEmailProvider(),
+      ip,
+      userAgent
+    );
+  }
+
   async getCount() {
     return this._organizationRepository.getCount();
   }
@@ -43,13 +75,98 @@ export class OrganizationService {
     return this._organizationRepository.createMaxUser(id, name, saasName, email);
   }
 
-  addUserToOrg(
+  async addUserToOrg(
     userId: string,
     id: string,
     orgId: string,
     role: 'USER' | 'ADMIN'
   ) {
-    return this._organizationRepository.addUserToOrg(userId, id, orgId, role);
+    return (await this.joinWithInvitation(userId, { id, orgId, role }))
+      .addedOrg;
+  }
+
+  // Invitations stored since they can be listed and cancelled: a link
+  // without its row was made before, its signed time limit still applies.
+  // `userId` is undefined for an account about to be created.
+  async invitationRefusal(
+    userId: string | undefined,
+    invite: Invitation
+  ): Promise<InvitationRefusal | undefined> {
+    const invitation = await this._organizationRepository.getInvitation(
+      invite.id
+    );
+    if (invitation && invitation.organizationId !== invite.orgId) {
+      return 'invalid';
+    }
+    if (invitation?.deletedAt) {
+      return 'cancelled';
+    }
+    if (invitation && dayjs(invitation.expiresAt).isBefore(dayjs())) {
+      return 'expired';
+    }
+    if (
+      userId &&
+      (await this._organizationRepository.isMember(userId, invite.orgId))
+    ) {
+      return 'already_member';
+    }
+    if (
+      invitation?.acceptedAt ||
+      (await this._organizationRepository.isInviteUsed(invite.id))
+    ) {
+      return 'used';
+    }
+    if (!(await this._organizationRepository.acceptsMembers(invite.orgId))) {
+      return 'unavailable';
+    }
+    return undefined;
+  }
+
+  async joinWithInvitation(userId: string, invite: Invitation) {
+    const reason = await this.invitationRefusal(userId, invite);
+    if (reason) {
+      return { addedOrg: false as const, reason };
+    }
+    const addedOrg = await this._organizationRepository.addUserToOrg(
+      userId,
+      invite.id,
+      invite.orgId,
+      invite.role
+    );
+    if (!addedOrg) {
+      return { addedOrg: false as const, reason: 'unavailable' as const };
+    }
+    await this._organizationRepository.acceptInvitation(invite.id);
+    return { addedOrg };
+  }
+
+  // the invitations still waiting, without the addresses already in the team
+  async pendingInvitations(orgId: string) {
+    const [invitations, team] = await Promise.all([
+      this._organizationRepository.pendingInvitations(orgId),
+      this._organizationRepository.getTeam(orgId),
+    ]);
+    const members = new Set(
+      (team?.users || []).map((u) => u.user.email.toLowerCase())
+    );
+    return invitations
+      .filter((i) => !i.email || !members.has(i.email.toLowerCase()))
+      .map((i) => ({ ...i, email: i.email || '' }));
+  }
+
+  async cancelInvitation(orgId: string, id: string) {
+    const { count } = await this._organizationRepository.cancelInvitation(
+      orgId,
+      id
+    );
+    if (!count) {
+      throw new HttpException('Invitation not found', HttpStatus.NOT_FOUND);
+    }
+    return { success: true };
+  }
+
+  updateName(orgId: string, name: string) {
+    return this._organizationRepository.updateName(orgId, name);
   }
 
   getOrgById(id: string) {
@@ -106,8 +223,17 @@ export class OrganizationService {
   }
 
   async inviteTeamMember(org: Organization, user: User, body: AddTeamMemberDto) {
-    const timeLimit = dayjs().add(2, 'day').format('YYYY-MM-DD HH:mm:ss');
-    const id = makeId(5);
+    const expiresAt = dayjs().add(2, 'day');
+    const timeLimit = expiresAt.format('YYYY-MM-DD HH:mm:ss');
+    const id = makeId(20);
+    // kept to list and cancel it, the link refuses a cancelled one
+    await this._organizationRepository.createInvitation({
+      id,
+      organizationId: org.id,
+      email: body.email,
+      role: body.role as 'USER' | 'ADMIN',
+      expiresAt: expiresAt.toDate(),
+    });
     // only the invite fields, the body can carry undeclared properties
     const url =
       process.env.FRONTEND_URL +
@@ -250,7 +376,10 @@ export class OrganizationService {
     const userOrgs = await this._organizationRepository.getOrgsByUserId(userId);
     const findOrgToDelete = userOrgs.find((orgUser) => orgUser.id === org.id);
     if (!findOrgToDelete) {
-      throw new Error('User is not part of this organization');
+      throw new HttpException(
+        'User is not part of this organization',
+        HttpStatus.NOT_FOUND
+      );
     }
 
     // @ts-ignore
@@ -260,7 +389,10 @@ export class OrganizationService {
     const userLevel = userRole === 'USER' ? 0 : userRole === 'ADMIN' ? 1 : 2;
 
     if (myLevel < userLevel) {
-      throw new Error('You do not have permission to delete this user');
+      throw new HttpException(
+        'You can only remove members whose role is the same as yours or lower',
+        HttpStatus.FORBIDDEN
+      );
     }
 
     return this._organizationRepository.deleteTeamMember(org.id, userId);

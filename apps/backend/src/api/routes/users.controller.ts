@@ -4,6 +4,7 @@ import {
   Get,
   HttpException,
   Post,
+  Put,
   Query,
   Req,
   Res,
@@ -31,6 +32,8 @@ import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/us
 import { UserDetailDto } from '@gitroom/nestjs-libraries/dtos/users/user.details.dto';
 import { EmailNotificationsDto } from '@gitroom/nestjs-libraries/dtos/users/email-notifications.dto';
 import { TimezoneDto } from '@gitroom/nestjs-libraries/dtos/users/timezone.dto';
+import { ChangePasswordDto } from '@gitroom/nestjs-libraries/dtos/users/change.password.dto';
+import { OrganizationNameDto } from '@gitroom/nestjs-libraries/dtos/users/organization.name.dto';
 import { HttpForbiddenException } from '@gitroom/nestjs-libraries/services/exception.filter';
 import { RealIP } from 'nestjs-real-ip';
 import { UserAgent } from '@gitroom/nestjs-libraries/user/user.agent';
@@ -237,6 +240,29 @@ export class UsersController {
     @Body() body: UserDetailDto
   ) {
     return this._userService.changePersonal(user.id, body);
+  }
+
+  // 201 without body; 403 when `current` is wrong (the session stays)
+  @Post('/password')
+  async changePassword(
+    @GetUserFromRequest() user: User,
+    @Body() body: ChangePasswordDto
+  ) {
+    await this._userService.changePassword(
+      user.id,
+      body.current,
+      body.password
+    );
+  }
+
+  // renames the current organization
+  @Put('/organization')
+  @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
+  renameOrganization(
+    @GetOrgFromRequest() organization: Organization,
+    @Body() body: OrganizationNameDto
+  ) {
+    return this._orgService.updateName(organization.id, body.name);
   }
 
   @Get('/email-notifications')

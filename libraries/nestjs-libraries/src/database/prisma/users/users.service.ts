@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { UsersRepository } from '@gitroom/nestjs-libraries/database/prisma/users/users.repository';
 import { Provider, Role } from '@prisma/client';
 import { brandName } from '@gitroom/helpers/utils/brand';
@@ -8,6 +8,7 @@ import { TimezoneDto } from '@gitroom/nestjs-libraries/dtos/users/timezone.dto';
 import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.repository';
 import { IntegrationRepository } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.repository';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
+import { AuthService } from '@gitroom/helpers/auth/auth.service';
 
 @Injectable()
 export class UsersService {
@@ -159,6 +160,24 @@ export class UsersService {
 
   updatePassword(id: string, password: string) {
     return this._usersRepository.updatePassword(id, password);
+  }
+
+  // A signed-in user setting a new password: the current one is checked first
+  async changePassword(id: string, current: string, password: string) {
+    const user = await this._usersRepository.getUserById(id);
+    if (!user || user.providerName !== Provider.LOCAL || !user.password) {
+      throw new HttpException(
+        'This account signs in with an external provider and has no password',
+        HttpStatus.BAD_REQUEST
+      );
+    }
+    if (!AuthService.comparePassword(current, user.password)) {
+      throw new HttpException(
+        'The current password is incorrect',
+        HttpStatus.FORBIDDEN
+      );
+    }
+    await this._usersRepository.updatePassword(id, password);
   }
 
   getPersonal(userId: string) {

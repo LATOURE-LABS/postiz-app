@@ -604,20 +604,29 @@ export class PostsService {
     return this._postRepository.getPosts(orgId, query);
   }
 
-  async getPostsMinified(orgId: string, query: GetPostsDto) {
+  // `customers`: the customers the member is limited to, undefined for all
+  async getPostsMinified(
+    orgId: string,
+    query: GetPostsDto,
+    customers?: string[]
+  ) {
     return minifyPosts({
-      posts: await this._postRepository.getPosts(orgId, query, true),
+      posts: await this._postRepository.getPosts(orgId, query, true, customers),
     });
   }
 
-  async getPostsList(orgId: string, query: GetPostsListDto) {
+  async getPostsList(
+    orgId: string,
+    query: GetPostsListDto,
+    customers?: string[]
+  ) {
     return minifyPostsList(
-      await this._postRepository.getPostsList(orgId, query)
+      await this._postRepository.getPostsList(orgId, query, customers)
     );
   }
 
-  searchPosts(orgId: string, query: SearchPostsDto) {
-    return this._postRepository.searchPosts(orgId, query);
+  searchPosts(orgId: string, query: SearchPostsDto, customers?: string[]) {
+    return this._postRepository.searchPosts(orgId, query, customers);
   }
 
   async updateMedia(id: string, imagesList: any[], convertToJPEG = false) {
@@ -920,8 +929,8 @@ export class PostsService {
     return this.groupForEditor(posts, convertToJPEG);
   }
 
-  async getOldPosts(orgId: string, date: string) {
-    return this._postRepository.getOldPosts(orgId, date);
+  async getOldPosts(orgId: string, date: string, customers?: string[]) {
+    return this._postRepository.getOldPosts(orgId, date, customers);
   }
 
   public async updateTags(orgId: string, post: Post[]): Promise<Post[]> {
@@ -1894,6 +1903,12 @@ export class PostsService {
     if (!result?.success) {
       throw new BadRequestException('Captcha verification failed');
     }
+  }
+
+  // the post a comment of the organization is on
+  async getCommentPostId(orgId: string, commentId: string) {
+    const comment = await this._postRepository.getCommentById(commentId);
+    return comment?.post?.organizationId === orgId ? comment.post.id : undefined;
   }
 
   async resolveComment(orgId: string, commentId: string, resolved: boolean) {

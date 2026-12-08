@@ -45,6 +45,11 @@ import { uniqBy } from 'lodash';
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
 import { AutomationService } from '@gitroom/nestjs-libraries/database/prisma/automations/automation.service';
 import { PermissionsService } from '@gitroom/backend/services/auth/permissions/permissions.service';
+import {
+  BrandActor,
+  BrandNeed,
+  CustomerAccessService,
+} from '@gitroom/nestjs-libraries/database/prisma/customer-access/customer-access.service';
 
 @ApiTags('Integrations')
 @Controller('/integrations')
@@ -55,16 +60,24 @@ export class IntegrationsController {
     private _postService: PostsService,
     private _refreshIntegrationService: RefreshIntegrationService,
     private _automationService: AutomationService,
-    private _permissionsService: PermissionsService
+    private _permissionsService: PermissionsService,
+    private _customerAccessService: CustomerAccessService
   ) {}
+
+  // the member's access to the customer of the channel
+  private checkChannel(actor: BrandActor, id: string, need: BrandNeed) {
+    return this._customerAccessService.checkChannels(actor, [id], need);
+  }
 
   @Post('/provider/:id/connect')
   @CheckPolicies([AuthorizationActions.Create, Sections.CHANNEL])
   async saveProviderPage(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Param('id') id: string,
     @Body() body: any
   ) {
+    await this.checkChannel({ org, user }, id, 'publish');
     if (Array.isArray(body?.pages)) {
       return this._integrationService.saveProviderPages(
         org.id,
@@ -104,16 +117,26 @@ export class IntegrationsController {
   }
 
   @Get('/customers')
-  getCustomers(@GetOrgFromRequest() org: Organization) {
-    return this._integrationService.customers(org.id);
+  async getCustomers(
+    @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User
+  ) {
+    return this._customerAccessService.visible(
+      await this._customerAccessService.brands({ org, user }),
+      await this._integrationService.customers(org.id),
+      (customer) => customer.id
+    );
   }
 
   // a customer before any channel is connected to it
   @Post('/customers')
   async createCustomer(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Body() body: CustomerNameDto
   ) {
+    // a member limited to some customers can't add one
+    await this._customerAccessService.checkNotLimited({ org, user });
     if (!(await this._permissionsService.canAddBrand(org.id))) {
       throw new SubscriptionException({
         section: Sections.BRANDS,
@@ -126,27 +149,48 @@ export class IntegrationsController {
   @Put('/customers/:id')
   async updateCustomerName(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Param('id') id: string,
     @Body() body: CustomerNameDto
   ) {
+    await this._customerAccessService.checkCustomer(
+      { org, user },
+      id,
+      'publish'
+    );
     return this._integrationService.updateCustomerName(org.id, id, body.name);
   }
 
   // its channels stay connected without customer, posts are not touched
   @Delete('/customers/:id')
-  deleteCustomer(
+  async deleteCustomer(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Param('id') id: string
   ) {
+    await this._customerAccessService.checkCustomer(
+      { org, user },
+      id,
+      'publish'
+    );
     return this._integrationService.deleteCustomer(org.id, id);
   }
 
   @Put('/:id/group')
   async updateIntegrationGroup(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Param('id') id: string,
     @Body() body: { group: string }
   ) {
+    await this.checkChannel({ org, user }, id, 'publish');
+    if (body.group) {
+      await this._customerAccessService.checkCustomer(
+        { org, user },
+        body.group,
+        'publish'
+      );
+    }
     await this.checkBrand(org.id, body.group, id);
     return this._integrationService.updateIntegrationGroup(
       org.id,
@@ -155,12 +199,15 @@ export class IntegrationsController {
     );
   }
 
+  // by name, it can create a customer: not for a member limited to some
   @Put('/:id/customer-name')
   async updateOnCustomerName(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Param('id') id: string,
     @Body() body: { name: string }
   ) {
+    await this._customerAccessService.checkNotLimited({ org, user });
     await this.checkBrand(org.id, body.name, id);
     return this._integrationService.updateOnCustomerName(org.id, id, body.name);
   }
@@ -168,19 +215,30 @@ export class IntegrationsController {
   @Put('/:id/custom-name')
   async updateCustomName(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Param('id') id: string,
     @Body() body: IntegrationNameDto
   ) {
+    await this.checkChannel({ org, user }, id, 'publish');
     return this._integrationService.updateCustomName(org.id, id, body.name);
   }
 
   @Get('/list')
-  async getIntegrationList(@GetOrgFromRequest() org: Organization) {
-    const list = await this._integrationService.getIntegrationsList(org.id);
+  async getIntegrationList(
+    @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User
+  ) {
+    const all = await this._integrationService.getIntegrationsList(org.id);
+    // a member limited to some customers sees only their channels
+    const list = this._customerAccessService.visible(
+      await this._customerAccessService.brands({ org, user }),
+      all,
+      (channel) => channel.customerId
+    );
 
     // the permissions of channels connected before they were saved, read in
     // the background: the next load has them
-    this._integrationService.fillMissingScopes(org.id, list).catch(() => {});
+    this._integrationService.fillMissingScopes(org.id, all).catch(() => {});
 
     return {
       integrations: await Promise.all(
@@ -227,9 +285,11 @@ export class IntegrationsController {
   @Post('/:id/settings')
   async updateProviderSettings(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Param('id') id: string,
     @Body('additionalSettings') body: string
   ) {
+    await this.checkChannel({ org, user }, id, 'publish');
     if (typeof body !== 'string') {
       throw new Error('Invalid body');
     }
@@ -239,9 +299,11 @@ export class IntegrationsController {
   @Post('/:id/nickname')
   async setNickname(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Param('id') id: string,
     @Body() body: { name: string; picture: string }
   ) {
+    await this.checkChannel({ org, user }, id, 'publish');
     const integration = await this._integrationService.getIntegrationById(
       org.id,
       id
@@ -370,17 +432,21 @@ export class IntegrationsController {
   @Post('/:id/time')
   async setTime(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Param('id') id: string,
     @Body() body: IntegrationTimeDto
   ) {
+    await this.checkChannel({ org, user }, id, 'publish');
     return this._integrationService.setTimes(org.id, id, body);
   }
 
   @Post('/mentions')
   async mentions(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Body() body: IntegrationFunctionDto
   ) {
+    await this.checkChannel({ org, user }, body.id, 'read');
     const getIntegration = await this._integrationService.getIntegrationById(
       org.id,
       body.id
@@ -392,7 +458,10 @@ export class IntegrationsController {
     let newList: any[] | { none: true } = [];
     try {
       newList =
-        (await this.functionIntegration(org, { ...body, name: 'mention' })) ||
+        (await this.functionIntegration(org, user, {
+          ...body,
+          name: 'mention',
+        })) ||
         [];
     } catch (err) {
       console.log(err);
@@ -437,8 +506,10 @@ export class IntegrationsController {
   @Post('/function')
   async functionIntegration(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Body() body: IntegrationFunctionDto
   ): Promise<any> {
+    await this.checkChannel({ org, user }, body.id, 'read');
     const getIntegration = await this._integrationService.getIntegrationById(
       org.id,
       body.id
@@ -521,7 +592,7 @@ export class IntegrationsController {
             if (integrationProvider.refreshWait) {
               await timer(10000);
             }
-            return this.functionIntegration(org, body);
+            return this.functionIntegration(org, user, body);
           }
 
           return false;
@@ -534,18 +605,22 @@ export class IntegrationsController {
   }
 
   @Post('/disable')
-  disableChannel(
+  async disableChannel(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Body('id') id: string
   ) {
+    await this.checkChannel({ org, user }, id, 'publish');
     return this._integrationService.disableChannel(org.id, id);
   }
 
   @Post('/enable')
   async enableChannel(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Body('id') id: string
   ) {
+    await this.checkChannel({ org, user }, id, 'publish');
     const channel = (
       await this._integrationService.getIntegrationsList(org.id)
     ).find((f) => f.id === id);
@@ -570,8 +645,10 @@ export class IntegrationsController {
   @Delete('/')
   async deleteChannel(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Body('id') id: string
   ) {
+    await this.checkChannel({ org, user }, id, 'publish');
     const isTherePosts = await this._integrationService.getPostsForChannel(
       org.id,
       id
@@ -593,8 +670,10 @@ export class IntegrationsController {
   @Get('/:id/plugs')
   async getPlugsByIntegrationId(
     @Param('id') id: string,
-    @GetOrgFromRequest() org: Organization
+    @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User
   ) {
+    await this.checkChannel({ org, user }, id, 'read');
     return this._integrationService.getPlugsByIntegrationId(org.id, id);
   }
 
@@ -602,8 +681,10 @@ export class IntegrationsController {
   async postPlugsByIntegrationId(
     @Param('id') id: string,
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Body() body: PlugDto
   ) {
+    await this.checkChannel({ org, user }, id, 'publish');
     return this._integrationService.createOrUpdatePlug(org.id, id, body);
   }
 

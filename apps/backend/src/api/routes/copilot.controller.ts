@@ -14,7 +14,8 @@ import {
   copilotRuntimeNodeHttpEndpoint,
 } from '@copilotkit/runtime';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
-import { Organization } from '@prisma/client';
+import { Organization, User } from '@prisma/client';
+import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
 import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
 import { MastraAgent } from '@ag-ui/mastra';
 import { MastraService } from '@gitroom/nestjs-libraries/chat/mastra.service';
@@ -24,6 +25,7 @@ import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permis
 import { AuthorizationActions, Sections } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
 import { AiClientService } from '@gitroom/nestjs-libraries/ai/ai.client.service';
 import { AiUsageService } from '@gitroom/nestjs-libraries/database/prisma/ai-usage/ai-usage.service';
+import { CustomerAccessService } from '@gitroom/nestjs-libraries/database/prisma/customer-access/customer-access.service';
 
 export type ChannelsContext = {
   integrations: string;
@@ -47,7 +49,8 @@ export class CopilotController {
     private _subscriptionService: SubscriptionService,
     private _mastraService: MastraService,
     private _aiClientService: AiClientService,
-    private _aiUsageService: AiUsageService
+    private _aiUsageService: AiUsageService,
+    private _customerAccessService: CustomerAccessService
   ) {}
 
   // Claude through the metered client: the requests count on the credits
@@ -83,8 +86,16 @@ export class CopilotController {
   async agent(
     @Req() req: Request,
     @Res() res: Response,
-    @GetOrgFromRequest() organization: Organization
+    @GetOrgFromRequest() organization: Organization,
+    @GetUserFromRequest() user: User
   ) {
+    // the agent's tools work on every channel and post of the organization:
+    // not for a member limited to some customers
+    await this._customerAccessService.checkNotLimited({
+      org: organization,
+      user,
+    });
+
     if (!this._aiClientService.isConfigured()) {
       Logger.warn('Anthropic API key not set, chat functionality will not work');
       return;
@@ -141,8 +152,13 @@ export class CopilotController {
   @CheckPolicies([AuthorizationActions.Create, Sections.AI])
   async getMessagesList(
     @GetOrgFromRequest() organization: Organization,
+    @GetUserFromRequest() user: User,
     @Param('thread') threadId: string
   ): Promise<any> {
+    await this._customerAccessService.checkNotLimited({
+      org: organization,
+      user,
+    });
     const mastra = await this._mastraService.mastra();
     const memory = await mastra.getAgent('postiz').getMemory();
     try {
@@ -158,7 +174,14 @@ export class CopilotController {
 
   @Get('/list')
   @CheckPolicies([AuthorizationActions.Create, Sections.AI])
-  async getList(@GetOrgFromRequest() organization: Organization) {
+  async getList(
+    @GetOrgFromRequest() organization: Organization,
+    @GetUserFromRequest() user: User
+  ) {
+    await this._customerAccessService.checkNotLimited({
+      org: organization,
+      user,
+    });
     const mastra = await this._mastraService.mastra();
     const memory = await mastra.getAgent('postiz').getMemory();
     const list = await memory.listThreads({

@@ -102,13 +102,14 @@ export class PostsRepository {
     });
   }
 
-  getOldPosts(orgId: string, date: string) {
+  getOldPosts(orgId: string, date: string, customers?: string[]) {
     return this._post.model.post.findMany({
       where: {
         integration: {
           refreshNeeded: false,
           inBetweenSteps: false,
           disabled: false,
+          ...this.customerWhere(undefined, customers),
         },
         organizationId: orgId,
         publishDate: {
@@ -206,8 +207,27 @@ export class PostsRepository {
     }
   }
 
+  // The channel's customer asked for, within the customers the member is
+  // limited to (`customers`, undefined when not limited)
+  private customerWhere(customer?: string, customers?: string[]) {
+    if (!customers) {
+      return customer ? { customerId: customer } : {};
+    }
+
+    return {
+      customerId: {
+        in: customer ? customers.filter((id) => id === customer) : customers,
+      },
+    };
+  }
+
   // `preview`: with the batch and the media of each post, for the calendar
-  async getPosts(orgId: string, query: GetPostsDto, preview = false) {
+  async getPosts(
+    orgId: string,
+    query: GetPostsDto,
+    preview = false,
+    customers?: string[]
+  ) {
     // Use the provided start and end dates directly
     const startDate = dayjs.utc(query.startDate).toDate();
     const endDate = dayjs.utc(query.endDate).toDate();
@@ -225,7 +245,7 @@ export class PostsRepository {
       integration: {
         deletedAt: null as any,
         organizationId: orgId,
-        ...(query.customer ? { customerId: query.customer } : {}),
+        ...this.customerWhere(query.customer, customers),
       },
       deletedAt: null as Date | null,
       parentPostId: null as string | null,
@@ -337,7 +357,11 @@ export class PostsRepository {
     return result;
   }
 
-  async getPostsList(orgId: string, query: GetPostsListDto) {
+  async getPostsList(
+    orgId: string,
+    query: GetPostsListDto,
+    customers?: string[]
+  ) {
     const page = query.page || 0;
     const limit = query.limit || 20;
     const skip = page * limit;
@@ -384,11 +408,7 @@ export class PostsRepository {
       integration: {
         deletedAt: null as any,
         organizationId: orgId,
-        ...(query.customer
-          ? {
-              customerId: query.customer,
-            }
-          : {}),
+        ...this.customerWhere(query.customer, customers),
         ...(query.integrations
           ? {
               id: { in: query.integrations },
@@ -449,7 +469,11 @@ export class PostsRepository {
     };
   }
 
-  async searchPosts(orgId: string, query: SearchPostsDto) {
+  async searchPosts(
+    orgId: string,
+    query: SearchPostsDto,
+    customers?: string[]
+  ) {
     const limit = 20;
     const batch = 100;
     const rounds = 10;
@@ -495,7 +519,7 @@ export class PostsRepository {
       integration: {
         deletedAt: null as any,
         organizationId: orgId,
-        ...(query.customer ? { customerId: query.customer } : {}),
+        ...this.customerWhere(query.customer, customers),
         ...(query.integrations ? { id: { in: query.integrations } } : {}),
       },
     };

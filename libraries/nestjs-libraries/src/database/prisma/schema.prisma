@@ -50,6 +50,7 @@ model Organization {
   oauthAuthorizations OAuthAuthorization[]
   aiUsage             AiUsage[]
   teamInvitations     TeamInvitation[]
+  customerAccess      CustomerAccess[]
 
   @@index([apiKey])
   @@index([streakSince])
@@ -128,6 +129,7 @@ model User {
   sendFailureEmails     Boolean              @default(true)
   sendStreakEmails      Boolean              @default(true)
   oauthAuthorizations   OAuthAuthorization[]
+  customerAccess        CustomerAccess[]
 
   @@unique([email, providerName])
   @@index([providerId, providerName])
@@ -379,6 +381,7 @@ model Customer {
   deletedAt    DateTime?
   organization Organization  @relation(fields: [orgId], references: [id])
   integrations Integration[]
+  access       CustomerAccess[]
 
   @@unique([orgId, name, deletedAt])
 }
@@ -2020,6 +2023,34 @@ model TeamInvitation {
   expiresAt      DateTime
   acceptedAt     DateTime?
   deletedAt      DateTime?
+  // the customers the invited member gets access to ([{ customerId, level }]),
+  // given when the invitation is used; empty or null for all of them
+  brands         Json?
 
   @@index([organizationId, expiresAt])
+}
+
+// The customers (brands) a member with the USER role can work on. A member
+// without any row sees every customer; with rows, only those customers and
+// none of the channels without customer.
+model CustomerAccess {
+  id             String              @id @default(uuid())
+  organizationId String
+  organization   Organization        @relation(fields: [organizationId], references: [id])
+  userId         String
+  user           User                @relation(fields: [userId], references: [id])
+  customerId     String
+  customer       Customer            @relation(fields: [customerId], references: [id])
+  level          CustomerAccessLevel
+  createdAt      DateTime            @default(now())
+
+  @@unique([organizationId, userId, customerId])
+  @@index([customerId])
+  @@index([userId])
+}
+
+// publish: everything on the customer; draft: only create and edit drafts
+enum CustomerAccessLevel {
+  publish
+  draft
 }

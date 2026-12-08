@@ -36,6 +36,7 @@ import {
   ResolveCommentDto,
 } from '@gitroom/nestjs-libraries/dtos/comments/add.comment.dto';
 import { RealIP } from 'nestjs-real-ip';
+import { CustomerAccessService } from '@gitroom/nestjs-libraries/database/prisma/customer-access/customer-access.service';
 
 @ApiTags('Posts')
 @Controller('/posts')
@@ -43,39 +44,64 @@ export class PostsController {
   constructor(
     private _postsService: PostsService,
     private _agentGraphService: AgentGraphService,
-    private _shortLinkService: ShortLinkService
+    private _shortLinkService: ShortLinkService,
+    private _customerAccessService: CustomerAccessService
   ) {}
 
   @Get('/:id/statistics')
   async getStatistics(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Param('id') id: string
   ) {
+    await this._customerAccessService.checkPosts(
+      { org, user },
+      { ids: [id] },
+      'read'
+    );
     return this._postsService.getStatistics(org.id, id);
   }
 
   @Get('/:id/missing')
   async getMissingContent(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Param('id') id: string
   ) {
+    await this._customerAccessService.checkPosts(
+      { org, user },
+      { ids: [id] },
+      'read'
+    );
     return this._postsService.getMissingContent(org.id, id);
   }
 
   @Get('/:id/release-url')
   async getReleaseURL(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Param('id') id: string
   ) {
+    await this._customerAccessService.checkPosts(
+      { org, user },
+      { ids: [id] },
+      'read'
+    );
     return this._postsService.getReleaseURL(org.id, id);
   }
 
   @Put('/:id/release-id')
   async updateReleaseId(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Param('id') id: string,
     @Body('releaseId') releaseId: string
   ) {
+    await this._customerAccessService.checkPosts(
+      { org, user },
+      { ids: [id] },
+      'publish'
+    );
     return this._postsService.updateReleaseId(org.id, id, releaseId);
   }
 
@@ -86,20 +112,38 @@ export class PostsController {
 
   @Post('/:id/comments')
   async createComment(
+    @GetOrgFromRequest() org: Organization,
     @GetUserFromRequest() user: User,
     @Param('id') id: string,
     @Body() body: CreatePublicCommentDto,
     @RealIP() ip: string
   ) {
+    await this._customerAccessService.checkPosts(
+      { org, user },
+      { ids: [id] },
+      'read'
+    );
     return this._postsService.createPublicComment(id, body, user.id, ip);
   }
 
   @Put('/comments/:commentId/resolve')
   async resolveComment(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Param('commentId') commentId: string,
     @Body() body: ResolveCommentDto
   ) {
+    const postId = await this._postsService.getCommentPostId(
+      org.id,
+      commentId
+    );
+    if (postId) {
+      await this._customerAccessService.checkPosts(
+        { org, user },
+        { ids: [postId] },
+        'read'
+      );
+    }
     return this._postsService.resolveComment(org.id, commentId, body.resolved);
   }
 
@@ -136,9 +180,14 @@ export class PostsController {
   @Get('/')
   async getPosts(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Query() query: GetPostsDto
   ) {
-    return this._postsService.getPostsMinified(org.id, query);
+    return this._postsService.getPostsMinified(
+      org.id,
+      query,
+      await this._customerAccessService.customersFilter({ org, user })
+    );
   }
 
   // ?integrations=id1,id2: from the posting times of these channels only
@@ -167,25 +216,40 @@ export class PostsController {
   @Get('/list')
   async getPostsList(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Query() query: GetPostsListDto
   ) {
-    return this._postsService.getPostsList(org.id, query);
+    return this._postsService.getPostsList(
+      org.id,
+      query,
+      await this._customerAccessService.customersFilter({ org, user })
+    );
   }
 
   @Get('/search')
-  searchPosts(
+  async searchPosts(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Query() query: SearchPostsDto
   ) {
-    return this._postsService.searchPosts(org.id, query);
+    return this._postsService.searchPosts(
+      org.id,
+      query,
+      await this._customerAccessService.customersFilter({ org, user })
+    );
   }
 
   @Get('/old')
-  oldPosts(
+  async oldPosts(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Query('date') date: string
   ) {
-    return this._postsService.getOldPosts(org.id, date);
+    return this._postsService.getOldPosts(
+      org.id,
+      date,
+      await this._customerAccessService.customersFilter({ org, user })
+    );
   }
 
   @Get('/group/:group/debug-export')
@@ -201,23 +265,56 @@ export class PostsController {
   }
 
   @Get('/group/:group')
-  getPostsByGroup(
+  async getPostsByGroup(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Param('group') group: string
   ) {
-    return this._postsService.getPostsByGroup(org.id, group);
+    await this._customerAccessService.checkPosts(
+      { org, user },
+      { groups: [group] },
+      'read'
+    );
+    const post = await this._postsService.getPostsByGroup(org.id, group);
+
+    // the other channels of the post, those the member can see
+    const visible = await this._customerAccessService.visibleChannels(
+      { org, user },
+      post.siblings.map((sibling) => sibling.integration)
+    );
+    return {
+      ...post,
+      siblings: post.siblings.filter((sibling) =>
+        visible.includes(sibling.integration)
+      ),
+    };
   }
 
   @Get('/:id')
-  getPost(@GetOrgFromRequest() org: Organization, @Param('id') id: string) {
+  async getPost(
+    @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
+    @Param('id') id: string
+  ) {
+    await this._customerAccessService.checkPosts(
+      { org, user },
+      { ids: [id] },
+      'read'
+    );
     return this._postsService.getPost(org.id, id);
   }
 
   @Post('/valid')
   async validatePosts(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Body() rawBody: any
   ) {
+    await this._customerAccessService.checkChannels(
+      { org, user },
+      (rawBody?.posts || []).map((p: any) => p?.integration?.id),
+      'read'
+    );
     return this._postsService.validatePosts(org.id, rawBody?.posts || []);
   }
 
@@ -228,6 +325,25 @@ export class PostsController {
     @GetUserFromRequest() user: User,
     @Body() rawBody: any
   ) {
+    // a member limited to drafts on a customer saves only drafts, and never
+    // changes a post that is scheduled or published
+    const posts: any[] = Array.isArray(rawBody?.posts) ? rawBody.posts : [];
+    await this._customerAccessService.checkChannels(
+      { org, user },
+      posts.map((p) => p?.integration?.id),
+      rawBody?.type === 'draft' ? 'draft' : 'publish'
+    );
+    await this._customerAccessService.checkPosts(
+      { org, user },
+      {
+        ids: posts.flatMap((p) =>
+          (Array.isArray(p?.value) ? p.value : []).map((v: any) => v?.id)
+        ),
+        groups: posts.map((p) => p?.group),
+      },
+      'write'
+    );
+
     // Server-side validation — never trust the client to have validated.
     const validation = await this._postsService.validatePosts(
       org.id,
@@ -272,10 +388,13 @@ export class PostsController {
 
   @Post('/generator/draft')
   @CheckPolicies([AuthorizationActions.Create, Sections.POSTS_PER_MONTH])
-  generatePostsDraft(
+  async generatePostsDraft(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Body() body: CreateGeneratedPostsDto
   ) {
+    // drafts on every channel of the organization
+    await this._customerAccessService.checkNotLimited({ org, user });
     return this._postsService.generatePostsDraft(org.id, body);
   }
 
@@ -314,22 +433,34 @@ export class PostsController {
   }
 
   @Delete('/:group')
-  deletePost(
+  async deletePost(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Param('group') group: string
   ) {
+    await this._customerAccessService.checkPosts(
+      { org, user },
+      { groups: [group] },
+      'write'
+    );
     return this._postsService.deletePost(org.id, group);
   }
 
   @Put('/:id/date')
-  changeDate(
+  async changeDate(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Param('id') id: string,
     @Body('date') date: string,
     // 'update' is the safe default: clients that don't send an action must
     // never requeue (and thereby republish) a post by accident
     @Body('action') action: 'schedule' | 'update' = 'update'
   ) {
+    await this._customerAccessService.checkPosts(
+      { org, user },
+      { ids: [id] },
+      action === 'schedule' ? 'publish' : 'write'
+    );
     return this._postsService.changeDate(org.id, id, date, action);
   }
 

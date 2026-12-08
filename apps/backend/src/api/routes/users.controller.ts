@@ -45,6 +45,7 @@ import {
   Sections,
 } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
 import { PermissionsService } from '@gitroom/backend/services/auth/permissions/permissions.service';
+import { CustomerAccessService } from '@gitroom/nestjs-libraries/database/prisma/customer-access/customer-access.service';
 
 @ApiTags('User')
 @Controller('/user')
@@ -56,7 +57,8 @@ export class UsersController {
     private _orgService: OrganizationService,
     private _userService: UsersService,
     private _trackService: TrackService,
-    private _permissionsService: PermissionsService
+    private _permissionsService: PermissionsService,
+    private _customerAccessService: CustomerAccessService
   ) {}
 
   @Get('/chatbase-token')
@@ -120,6 +122,11 @@ export class UsersController {
       // brand being in use once an active channel is in it
       brandsLimit: brands.limit ?? null,
       brandsUsed: brands.inUse.size,
+      // the customers the member is limited to, null for all of them
+      brandAccess: await this._customerAccessService.brands({
+        org: organization,
+        user,
+      }),
       // when the trial ends (or ended) for an organization without a subscription
       trialEndsAt:
         arePlansEnforced() && !subscription

@@ -19,12 +19,15 @@ import { UpdateTeamMemberRoleDto } from '@gitroom/nestjs-libraries/dtos/settings
 import { ShortlinkPreferenceDto } from '@gitroom/nestjs-libraries/dtos/settings/shortlink-preference.dto';
 import { ApiTags } from '@nestjs/swagger';
 import { AuthorizationActions, Sections } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
+import { TeamMemberBrandsDto } from '@gitroom/nestjs-libraries/dtos/settings/team.member.brands.dto';
+import { CustomerAccessService } from '@gitroom/nestjs-libraries/database/prisma/customer-access/customer-access.service';
 
 @ApiTags('Settings')
 @Controller('/settings')
 export class SettingsController {
   constructor(
-    private _organizationService: OrganizationService
+    private _organizationService: OrganizationService,
+    private _customerAccessService: CustomerAccessService
   ) {}
 
   @Get('/team')
@@ -33,7 +36,23 @@ export class SettingsController {
     [AuthorizationActions.Create, Sections.ADMIN]
   )
   async getTeam(@GetOrgFromRequest() org: Organization) {
-    return this._organizationService.getTeam(org.id);
+    const team = await this._organizationService.getTeam(org.id);
+    if (!team) {
+      return team;
+    }
+
+    // the customers each member is limited to, empty for all of them
+    const brands = await this._customerAccessService.teamBrands(
+      org.id,
+      team.users.map((member) => member.user.id)
+    );
+    return {
+      ...team,
+      users: team.users.map((member) => ({
+        ...member,
+        brands: brands.get(member.user.id) || [],
+      })),
+    };
   }
 
   @Post('/team')
@@ -99,6 +118,24 @@ export class SettingsController {
       org,
       id,
       body.role as 'USER' | 'ADMIN'
+    );
+  }
+
+  // the customers the member can work on, empty for all of them
+  @Put('/team/:userId/brands')
+  @CheckPolicies(
+    [AuthorizationActions.Create, Sections.TEAM_MEMBERS],
+    [AuthorizationActions.Create, Sections.ADMIN]
+  )
+  updateTeamMemberBrands(
+    @GetOrgFromRequest() org: Organization,
+    @Param('userId') userId: string,
+    @Body() body: TeamMemberBrandsDto
+  ) {
+    return this._customerAccessService.setMemberBrands(
+      org.id,
+      userId,
+      body.brands
     );
   }
 

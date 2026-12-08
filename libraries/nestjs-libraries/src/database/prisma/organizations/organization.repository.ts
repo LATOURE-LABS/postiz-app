@@ -582,6 +582,7 @@ export class OrganizationRepository {
     email?: string;
     role: 'USER' | 'ADMIN';
     expiresAt: Date;
+    brands?: { customerId: string; level: string }[];
   }) {
     return this._teamInvitation.model.teamInvitation.create({
       data: {
@@ -590,6 +591,7 @@ export class OrganizationRepository {
         email: data.email || null,
         role: data.role,
         expiresAt: data.expiresAt,
+        ...(data.brands?.length ? { brands: data.brands } : {}),
       },
       select: {
         id: true,

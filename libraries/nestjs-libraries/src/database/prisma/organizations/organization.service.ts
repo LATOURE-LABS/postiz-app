@@ -15,6 +15,7 @@ import { brandName } from '@gitroom/helpers/utils/brand';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { Organization, ShortLinkPreference, User } from '@prisma/client';
 import { AutopostService } from '@gitroom/nestjs-libraries/database/prisma/autopost/autopost.service';
+import { CustomerAccessService } from '@gitroom/nestjs-libraries/database/prisma/customer-access/customer-access.service';
 import {
   emailLanguage,
   emailTexts,
@@ -43,7 +44,8 @@ export interface Invitation {
 export class OrganizationService {
   constructor(
     private _organizationRepository: OrganizationRepository,
-    private _notificationsService: NotificationService
+    private _notificationsService: NotificationService,
+    private _customerAccessService: CustomerAccessService
   ) {}
   async createOrgAndUser(
     body: Omit<CreateOrgUserDto, 'providerToken'> & { providerId?: string },
@@ -142,6 +144,17 @@ export class OrganizationService {
       return { addedOrg: false as const, reason: 'unavailable' as const };
     }
     await this._organizationRepository.acceptInvitation(invite.id);
+    // the customers the invitation was limited to
+    const invitation = await this._organizationRepository.getInvitation(
+      invite.id
+    );
+    if (invitation?.brands) {
+      await this._customerAccessService.applyInvitationBrands(
+        invite.orgId,
+        userId,
+        invitation.brands
+      );
+    }
     await this.notifyMemberJoined(invite.orgId, userId);
     return { addedOrg };
   }
@@ -265,6 +278,11 @@ export class OrganizationService {
     const expiresAt = dayjs().add(2, 'day');
     const timeLimit = expiresAt.format('YYYY-MM-DD HH:mm:ss');
     const id = makeId(20);
+    // a customer of another organization is a 400
+    const brands = await this._customerAccessService.validBrands(
+      org.id,
+      body.brands || []
+    );
     // kept to list and cancel it, the link refuses a cancelled one
     await this._organizationRepository.createInvitation({
       id,
@@ -272,6 +290,7 @@ export class OrganizationService {
       email: body.email,
       role: body.role as 'USER' | 'ADMIN',
       expiresAt: expiresAt.toDate(),
+      brands,
     });
     // only the invite fields, the body can carry undeclared properties
     const url =
@@ -443,7 +462,12 @@ export class OrganizationService {
       );
     }
 
-    return this._organizationRepository.deleteTeamMember(org.id, userId);
+    const deleted = await this._organizationRepository.deleteTeamMember(
+      org.id,
+      userId
+    );
+    await this._customerAccessService.removeMember(org.id, userId);
+    return deleted;
   }
 
   disableOrEnableNonSuperAdminUsers(orgId: string, disable: boolean) {

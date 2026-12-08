@@ -674,6 +674,42 @@ export class PostsRepository {
     });
   }
 
+  // the first post of the other channels of a batch, with only what the
+  // public preview shows, never the channel's tokens
+  getPublicBatchPosts(orgId: string, batchId: string, exceptGroup: string) {
+    return this._post.model.post.findMany({
+      where: {
+        organizationId: orgId,
+        batchId,
+        group: {
+          not: exceptGroup,
+        },
+        parentPostId: null,
+        deletedAt: null,
+        integration: {
+          deletedAt: null,
+        },
+      },
+      orderBy: {
+        createdAt: 'asc',
+      },
+      select: {
+        id: true,
+        group: true,
+        content: true,
+        image: true,
+        settings: true,
+        integration: {
+          select: {
+            providerIdentifier: true,
+            name: true,
+            picture: true,
+          },
+        },
+      },
+    });
+  }
+
   async getPost(
     id: string,
     includeIntegration = false,

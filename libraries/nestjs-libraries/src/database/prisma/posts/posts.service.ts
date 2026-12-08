@@ -582,6 +582,24 @@ export class PostsService {
     ];
   }
 
+  // the other channels the post was created with, for its public preview
+  async getPublicSiblings(post: {
+    organizationId: string;
+    batchId?: string | null;
+    group: string;
+  }) {
+    if (!post.batchId) {
+      return [];
+    }
+
+    const posts = await this._postRepository.getPublicBatchPosts(
+      post.organizationId,
+      post.batchId,
+      post.group
+    );
+    return uniqBy(posts, (p) => p.group).map(({ group, ...p }) => p);
+  }
+
   async getPosts(orgId: string, query: GetPostsDto) {
     return this._postRepository.getPosts(orgId, query);
   }

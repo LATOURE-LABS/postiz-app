@@ -112,24 +112,30 @@ export class PublicController {
 
   @Get(`/posts/:id`)
   async getPreview(@Param('id') id: string) {
-    // the batch only links the posts in the dashboard, it stays out of the
-    // public preview
-    return (await this._postsService.getPostsRecursively(id, true)).map(
-      ({ childrenPost, batchId, automationId, ...p }) => ({
-        ...p,
-        ...(p.integration
-          ? {
-              integration: {
-                id: p.integration.id,
-                name: p.integration.name,
-                picture: p.integration.picture,
-                providerIdentifier: p.integration.providerIdentifier,
-                profile: p.integration.profile,
-              },
-            }
-          : {}),
-      })
-    );
+    const posts = await this._postsService.getPostsRecursively(id, true);
+    // the first post of the other channels it was created with, on the first
+    // item since the answer is the list of the thread
+    const siblings = posts[0]
+      ? await this._postsService.getPublicSiblings(posts[0])
+      : [];
+
+    // the batch id only links the posts in the dashboard, it stays out of
+    // the public preview
+    return posts.map(({ childrenPost, batchId, automationId, ...p }, index) => ({
+      ...p,
+      ...(p.integration
+        ? {
+            integration: {
+              id: p.integration.id,
+              name: p.integration.name,
+              picture: p.integration.picture,
+              providerIdentifier: p.integration.providerIdentifier,
+              profile: p.integration.profile,
+            },
+          }
+        : {}),
+      ...(index === 0 ? { siblings } : {}),
+    }));
   }
 
   @Get(`/posts/:id/comments`)

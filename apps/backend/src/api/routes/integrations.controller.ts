@@ -108,6 +108,21 @@ export class IntegrationsController {
     return this._integrationService.customers(org.id);
   }
 
+  // a customer before any channel is connected to it
+  @Post('/customers')
+  async createCustomer(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: CustomerNameDto
+  ) {
+    if (!(await this._permissionsService.canAddBrand(org.id))) {
+      throw new SubscriptionException({
+        section: Sections.BRANDS,
+        action: AuthorizationActions.Create,
+      });
+    }
+    return this._integrationService.createCustomer(org.id, body.name);
+  }
+
   @Put('/customers/:id')
   async updateCustomerName(
     @GetOrgFromRequest() org: Organization,
@@ -115,6 +130,15 @@ export class IntegrationsController {
     @Body() body: CustomerNameDto
   ) {
     return this._integrationService.updateCustomerName(org.id, id, body.name);
+  }
+
+  // its channels stay connected without customer, posts are not touched
+  @Delete('/customers/:id')
+  deleteCustomer(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string
+  ) {
+    return this._integrationService.deleteCustomer(org.id, id);
   }
 
   @Put('/:id/group')

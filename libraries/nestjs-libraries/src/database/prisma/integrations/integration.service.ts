@@ -239,7 +239,11 @@ export class IntegrationService {
     );
   }
 
-  updateIntegrationGroup(org: string, id: string, group: string) {
+  // `group` is the id of a customer of the organization, or empty for none
+  async updateIntegrationGroup(org: string, id: string, group: string) {
+    if (group && !(await this._integrationRepository.getCustomer(org, group))) {
+      throw new HttpException('Customer not found', HttpStatus.NOT_FOUND);
+    }
     return this._integrationRepository.updateIntegrationGroup(org, id, group);
   }
 
@@ -1088,18 +1092,43 @@ export class IntegrationService {
     return this._integrationRepository.customers(orgId);
   }
 
+  // a customer without channels yet
+  async createCustomer(orgId: string, name: string) {
+    if (await this._integrationRepository.getCustomerByName(orgId, name)) {
+      throw new HttpException(
+        'A customer with this name already exists',
+        HttpStatus.CONFLICT
+      );
+    }
+    return this._integrationRepository.createCustomer(orgId, name);
+  }
+
   async updateCustomerName(orgId: string, id: string, name: string) {
+    if (!(await this._integrationRepository.getCustomer(orgId, id))) {
+      throw new HttpException('Customer not found', HttpStatus.NOT_FOUND);
+    }
     const exists = await this._integrationRepository.getCustomerByName(
       orgId,
       name
     );
     if (exists && exists.id !== id) {
       throw new HttpException(
-        'A group with this name already exists',
-        HttpStatus.BAD_REQUEST
+        'A customer with this name already exists',
+        HttpStatus.CONFLICT
       );
     }
     return this._integrationRepository.updateCustomerName(orgId, id, name);
+  }
+
+  async deleteCustomer(orgId: string, id: string) {
+    if (!(await this._integrationRepository.getCustomer(orgId, id))) {
+      throw new HttpException('Customer not found', HttpStatus.NOT_FOUND);
+    }
+    return this._integrationRepository.deleteCustomer(orgId, id);
+  }
+
+  getCustomer(orgId: string, id: string) {
+    return this._integrationRepository.getCustomer(orgId, id);
   }
 
   getPlugsByIntegrationId(org: string, integrationId: string) {

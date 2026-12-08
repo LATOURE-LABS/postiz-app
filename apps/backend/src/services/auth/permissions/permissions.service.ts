@@ -64,19 +64,35 @@ export class PermissionsService {
     if (!customer || !arePlansEnforced()) {
       return true;
     }
-    const { options } = await this.getPackageOptions(orgId);
-    if (options.brands === undefined) {
+    const { inUse, limit } = await this.brandsUsage(orgId, channelId);
+    if (limit === undefined) {
       return true;
     }
+    const target = (await this._integrationService.customers(orgId)).find(
+      (c) =>
+        c.id === customer || c.name.toLowerCase() === customer.toLowerCase()
+    );
+    return (!!target && inUse.has(target.id)) || inUse.size < limit;
+  }
+
+  // Whether one more brand fits in the plan (a brand created without channels)
+  async canAddBrand(orgId: string) {
+    const { inUse, limit } = await this.brandsUsage(orgId);
+    return limit === undefined || inUse.size < limit;
+  }
+
+  // The brands in use (an active channel is in them), `channelId` left aside,
+  // and how many the plan allows: undefined when brands are not counted
+  async brandsUsage(orgId: string, channelId?: string) {
     const inUse = new Set(
       (await this._integrationService.getIntegrationsList(orgId))
         .filter((f) => !f.disabled && f.customerId && f.id !== channelId)
         .map((f) => f.customerId as string)
     );
-    const target = (await this._integrationService.customers(orgId)).find(
-      (c) => c.name === customer || c.id === customer
-    );
-    return (!!target && inUse.has(target.id)) || inUse.size < options.brands;
+    const limit = arePlansEnforced()
+      ? (await this.getPackageOptions(orgId)).options.brands
+      : undefined;
+    return { inUse, limit };
   }
 
   // Re-enabling a disabled channel takes a slot like connecting a new one

@@ -40,6 +40,7 @@ import {
   AuthorizationActions,
   Sections,
 } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
+import { PermissionsService } from '@gitroom/backend/services/auth/permissions/permissions.service';
 
 @ApiTags('User')
 @Controller('/user')
@@ -50,7 +51,8 @@ export class UsersController {
     private _authService: AuthService,
     private _orgService: OrganizationService,
     private _userService: UsersService,
-    private _trackService: TrackService
+    private _trackService: TrackService,
+    private _permissionsService: PermissionsService
   ) {}
 
   @Get('/chatbase-token')
@@ -102,6 +104,7 @@ export class UsersController {
       isInTrial(organization),
       'ULTIMATE'
     );
+    const brands = await this._permissionsService.brandsUsage(organization.id);
     return {
       ...user,
       orgId: organization.id,
@@ -109,6 +112,10 @@ export class UsersController {
         ? 10000
         : subscription?.totalChannels || pricing[tier].channel,
       tier,
+      // brands the plan allows (null: not counted) and brands in use, a
+      // brand being in use once an active channel is in it
+      brandsLimit: brands.limit ?? null,
+      brandsUsed: brands.inUse.size,
       // when the trial ends (or ended) for an organization without a subscription
       trialEndsAt:
         arePlansEnforced() && !subscription

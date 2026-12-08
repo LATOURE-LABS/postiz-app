@@ -766,12 +766,7 @@ export class IntegrationRepository {
   async updateOnCustomerName(org: string, id: string, name: string) {
     const customer = !name
       ? undefined
-      : (await this._customers.model.customer.findFirst({
-          where: {
-            orgId: org,
-            name,
-          },
-        })) ||
+      : (await this.getCustomerByName(org, name)) ||
         (await this._customers.model.customer.create({
           data: {
             name,
@@ -824,12 +819,35 @@ export class IntegrationRepository {
     });
   }
 
+  // names are compared without case: "Acme" and "acme" are the same customer
   getCustomerByName(orgId: string, name: string) {
     return this._customers.model.customer.findFirst({
       where: {
         orgId,
-        name,
+        name: {
+          equals: name,
+          mode: 'insensitive',
+        },
         deletedAt: null,
+      },
+    });
+  }
+
+  getCustomer(orgId: string, id: string) {
+    return this._customers.model.customer.findFirst({
+      where: {
+        id,
+        orgId,
+        deletedAt: null,
+      },
+    });
+  }
+
+  createCustomer(orgId: string, name: string) {
+    return this._customers.model.customer.create({
+      data: {
+        name,
+        orgId,
       },
     });
   }
@@ -842,6 +860,25 @@ export class IntegrationRepository {
       },
       data: {
         name,
+      },
+    });
+  }
+
+  // soft delete: the channels of the customer stay connected, without customer
+  deleteCustomer(orgId: string, id: string) {
+    return this._customers.model.customer.update({
+      where: {
+        id,
+        orgId,
+      },
+      data: {
+        deletedAt: new Date(),
+        integrations: {
+          set: [],
+        },
+      },
+      select: {
+        id: true,
       },
     });
   }

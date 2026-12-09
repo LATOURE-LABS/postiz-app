@@ -4,6 +4,7 @@ import {
   PostDetails,
   PostResponse,
   SocialProvider,
+  TokenCheck,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
@@ -131,6 +132,37 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     }
 
     return undefined;
+  }
+
+  // LinkedIn's token introspection, with the app's credentials
+  async checkToken(token: string): Promise<TokenCheck> {
+    const clientId = process.env.LINKEDIN_CLIENT_ID;
+    const clientSecret = process.env.LINKEDIN_CLIENT_SECRET;
+    if (!token || !clientId || !clientSecret) {
+      return 'unknown';
+    }
+    try {
+      const response = await fetch(
+        'https://www.linkedin.com/oauth/v2/introspectToken',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            client_id: clientId,
+            client_secret: clientSecret,
+            token,
+          }).toString(),
+          signal: AbortSignal.timeout(15000),
+        }
+      );
+      const body = await response.json();
+      if (!response.ok || typeof body?.active !== 'boolean') {
+        return 'unknown';
+      }
+      return body.active ? 'valid' : 'invalid';
+    } catch {
+      return 'unknown';
+    }
   }
 
   async refreshToken(refresh_token: string): Promise<AuthTokenDetails> {

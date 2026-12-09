@@ -25,3 +25,4 @@ export * from './encrypt.tokens.workflow';
 export * from './automation.workflow';
 export * from './automation.cleanup.workflow';
 export * from './daily.stats.workflow';
+export * from './check.tokens.workflow';

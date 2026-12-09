@@ -6,6 +6,7 @@ import {
   PostDetails,
   PostResponse,
   SocialProvider,
+  TokenCheck,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import dayjs from 'dayjs';
@@ -94,6 +95,28 @@ export class InstagramStandaloneProvider
       }
     | undefined {
     return instagramProvider.handleErrors(body, status);
+  }
+
+  async checkToken(token: string): Promise<TokenCheck> {
+    if (!token) {
+      return 'unknown';
+    }
+    try {
+      const response = await fetch(
+        `https://graph.instagram.com/${META_GRAPH_API_VERSION}/me?fields=id&access_token=${encodeURIComponent(
+          token
+        )}`,
+        { signal: AbortSignal.timeout(15000) }
+      );
+      const body = await response.json();
+      if (response.ok && body?.id) {
+        return 'valid';
+      }
+      // 190: invalid or expired token, 102: expired session
+      return [102, 190].includes(body?.error?.code) ? 'invalid' : 'unknown';
+    } catch {
+      return 'unknown';
+    }
   }
 
   async refreshToken(refresh_token: string): Promise<AuthTokenDetails> {

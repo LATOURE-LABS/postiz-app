@@ -26,6 +26,11 @@ export class IntegrationsActivity {
   }
 
   @ActivityMethod()
+  async checkTokens() {
+    return this._integrationService.checkTokens();
+  }
+
+  @ActivityMethod()
   async encryptStoredTokens(afterId?: string) {
     return this._integrationService.encryptStoredTokens(afterId);
   }

@@ -1,5 +1,7 @@
 import { Integration } from '@prisma/client';
 
+export type TokenCheck = 'valid' | 'invalid' | 'unknown';
+
 export interface ClientInformation {
   client_id: string;
   client_secret: string;
@@ -31,6 +33,10 @@ export interface IAuthenticator {
   ): Promise<AnalyticsData[]>;
   analyticsPreviousPeriod?: boolean; // analytics() honors `offset`, so the previous period is loaded for comparison
   analyticsDays?(): number[]; // Date ranges (in days) analytics() supports, empty hides the channel analytics
+  // Asks the network, without side effects, whether a stored access token still works.
+  // 'invalid' only when the network says it was revoked or expired; anything unclear
+  // (network down, rate limit, missing app settings) is 'unknown'.
+  checkToken?(token: string): Promise<TokenCheck>;
   postAnalytics?(
     integrationId: string,
     accessToken: string,

@@ -28,6 +28,15 @@ export class InfiniteWorkflowRegister implements OnModuleInit {
       try {
         await this._temporalService.client
           ?.getRawClient()
+          ?.workflow?.start('checkTokensWorkflow', {
+            workflowId: 'check-tokens-workflow',
+            taskQueue: 'main',
+          });
+      } catch (err) {}
+
+      try {
+        await this._temporalService.client
+          ?.getRawClient()
           ?.workflow?.start('dailyStatsWorkflow', {
             workflowId: 'daily-stats-workflow',
             taskQueue: 'main',

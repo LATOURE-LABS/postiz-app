@@ -536,6 +536,39 @@ export class IntegrationService {
     }
   }
 
+  // Asks each network whether the stored tokens still work, so a channel whose
+  // access was removed on the network side asks for a new login before a post
+  // fails on it. Only a clear "revoked or expired" answer flags the channel.
+  async checkTokens() {
+    const integrations = await this._integrationRepository.tokensToCheck();
+    for (const integration of integrations) {
+      const provider = this._integrationManager.getSocialIntegration(
+        integration.providerIdentifier
+      );
+      if (!provider?.checkToken) {
+        continue;
+      }
+
+      const result = await provider
+        .checkToken(integration.token)
+        .catch(() => 'unknown' as const);
+      if (result !== 'invalid') {
+        continue;
+      }
+
+      const flagged = await this._integrationRepository.refreshNeeded(
+        integration.organizationId,
+        integration.id
+      );
+      if (flagged) {
+        await this.informAboutRefreshError(
+          integration.organizationId,
+          integration
+        );
+      }
+    }
+  }
+
   async disableChannel(org: string, id: string) {
     return this._integrationRepository.disableChannel(org, id);
   }

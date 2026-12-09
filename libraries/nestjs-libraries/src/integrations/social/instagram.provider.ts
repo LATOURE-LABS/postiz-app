@@ -10,6 +10,7 @@ import {
   PostDetails,
   PostResponse,
   SocialProvider,
+  TokenCheck,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import { timer } from '@gitroom/helpers/utils/timer';
@@ -26,6 +27,7 @@ import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorato
 import {
   FacebookProvider,
   META_GRAPH_API_VERSION,
+  checkMetaAppToken,
 } from '@gitroom/nestjs-libraries/integrations/social/facebook.provider';
 import {
   AutomationAction,
@@ -111,6 +113,10 @@ export class InstagramProvider
       }
     }
     return true;
+  }
+
+  async checkToken(token: string): Promise<TokenCheck> {
+    return checkMetaAppToken(token);
   }
 
   async refreshToken(refresh_token: string): Promise<AuthTokenDetails> {

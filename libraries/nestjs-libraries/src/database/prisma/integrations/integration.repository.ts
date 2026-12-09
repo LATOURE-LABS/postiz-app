@@ -671,6 +671,26 @@ export class IntegrationRepository {
     return Promise.all(integrations.map((p) => this.decryptTokens(p)));
   }
 
+  // Channels whose token should still work: in use, not waiting for a new login,
+  // and not about to expire (the refresh of those is already planned)
+  async tokensToCheck() {
+    const integrations = await this._integration.model.integration.findMany({
+      where: {
+        type: 'social',
+        deletedAt: null,
+        disabled: false,
+        inBetweenSteps: false,
+        refreshNeeded: false,
+        OR: [
+          { tokenExpiration: null },
+          { tokenExpiration: { gt: dayjs().add(1, 'hour').toDate() } },
+        ],
+      },
+    });
+
+    return Promise.all(integrations.map((p) => this.decryptTokens(p)));
+  }
+
   async setBetweenRefreshSteps(id: string) {
     return this._integration.model.integration.update({
       select: {

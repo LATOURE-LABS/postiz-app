@@ -12,6 +12,7 @@ import {
   PostDetails,
   PostResponse,
   SocialProvider,
+  TokenCheck,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import dayjs from 'dayjs';
@@ -40,6 +41,37 @@ import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorato
 import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
 
 export const META_GRAPH_API_VERSION = 'v25.0';
+
+// Meta answers for any token of the Facebook Login app (page or user token),
+// asked with the app's own credentials, so it does not depend on page permissions
+export async function checkMetaAppToken(token: string): Promise<TokenCheck> {
+  const [accessToken] = token.split('___');
+  const appId = process.env.FACEBOOK_APP_ID;
+  const appSecret = process.env.FACEBOOK_APP_SECRET;
+  if (!accessToken || !appId || !appSecret) {
+    return 'unknown';
+  }
+  try {
+    const { data } = await (
+      await fetch(
+        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/debug_token?input_token=${encodeURIComponent(
+          accessToken
+        )}&access_token=${encodeURIComponent(`${appId}|${appSecret}`)}`,
+        { signal: AbortSignal.timeout(15000) }
+      )
+    ).json();
+    if (typeof data?.is_valid !== 'boolean') {
+      return 'unknown';
+    }
+    if (data.is_valid) {
+      return 'valid';
+    }
+    // not valid because of the token itself: revoked, expired, logged out
+    return data.error ? 'invalid' : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
 
 // Graph's reaction keys, in the order and with the names Facebook shows them
 const reactionNames = {
@@ -333,6 +365,10 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     }
 
     return undefined;
+  }
+
+  async checkToken(token: string): Promise<TokenCheck> {
+    return checkMetaAppToken(token);
   }
 
   async refreshToken(refresh_token: string): Promise<AuthTokenDetails> {

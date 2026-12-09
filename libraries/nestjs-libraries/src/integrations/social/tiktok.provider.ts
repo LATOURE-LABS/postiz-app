@@ -6,6 +6,7 @@ import {
   PostDetails,
   PostResponse,
   SocialProvider,
+  TokenCheck,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import dayjs from 'dayjs';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
@@ -295,6 +296,28 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
 
     // Fall back to parent class error handling
     return undefined;
+  }
+
+  async checkToken(token: string): Promise<TokenCheck> {
+    if (!token) {
+      return 'unknown';
+    }
+    try {
+      const response = await fetch(
+        'https://open.tiktokapis.com/v2/user/info/?fields=open_id',
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(15000),
+        }
+      );
+      const code = (await response.json())?.error?.code;
+      if (response.ok && code === 'ok') {
+        return 'valid';
+      }
+      return code === 'access_token_invalid' ? 'invalid' : 'unknown';
+    } catch {
+      return 'unknown';
+    }
   }
 
   async refreshToken(refreshToken: string): Promise<AuthTokenDetails> {

@@ -1,4 +1,5 @@
 {
+  "launch_notice": "Lancement imminent : {{brand}} ouvre très bientôt.",
   "auth_tagline": "Vos publications, au bon moment, partout.",
   "brand_by_publisher": "{{brand}} par {{publisher}}",
   "auth_benefit_channels_title": "Facebook, Instagram et LinkedIn au même endroit",

@@ -8,6 +8,7 @@ import { LogoTextComponent } from '@gitroom/frontend/components/ui/logo-text.com
 import { MantineWrapper } from '@gitroom/react/helpers/mantine.wrapper';
 import { Toaster } from '@gitroom/react/toaster/toaster';
 import { legalInfo } from '@gitroom/frontend/components/legal/legal.info';
+import { LaunchNotice } from '@gitroom/frontend/components/layout/launch.notice.component';
 const ReturnUrlComponent = loadDynamic(() => import('./return.url.component'));
 
 const BenefitIcon = ({ d }: { d: string }) => (
@@ -80,6 +81,7 @@ export default async function AuthLayout({
   return (
     <MantineWrapper>
       <Toaster />
+      <LaunchNotice />
       <div className="bg-[#0E0E0E] flex flex-1 p-[12px] gap-[12px] min-h-screen w-screen text-white">
         {/*<style>{`html, body {overflow-x: hidden;}`}</style>*/}
         <ReturnUrlComponent />

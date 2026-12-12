@@ -6,6 +6,7 @@ import {
   headerName,
 } from '@gitroom/react/translation/i18n.config';
 import { legalInfo, LegalLang } from '@gitroom/frontend/components/legal/legal.info';
+import { LaunchNotice } from '@gitroom/frontend/components/layout/launch.notice.component';
 
 // The language of a legal page: the visitor's language cookie, else the one
 // the proxy picked from the browser (headerName), French otherwise
@@ -51,6 +52,7 @@ export const LegalLayout: FC<{
   const legal = legalInfo();
   return (
     <div className="min-h-screen w-full bg-newBgColor text-newTextColor">
+      <LaunchNotice />
       <div className="max-w-[820px] mx-auto px-[20px] py-[40px] flex flex-col gap-[28px]">
         <div className="flex items-center justify-between gap-[12px] flex-wrap">
           <Link href="/" className="text-[20px] font-[600]">

@@ -106,7 +106,11 @@ export class AuthService {
       // unactivated. Activation remains required to actually use it: the throw
       // below (and the auth middleware) keep an unactivated user out until they
       // verify their email.
-      const joined = await this.joinInvitedOrg(user.id, addToOrg);
+      const joined = await this.joinInvitedOrg(
+        user.id,
+        // an administrator account stays out of the organizations
+        user.isSuperAdmin ? false : addToOrg
+      );
 
       if (!user.activated) {
         throw new Error('User is not activated');
@@ -402,6 +406,11 @@ export class AuthService {
     return user ? this.jwt(user) : undefined;
   }
 
+  // The session of an administrator once the code of the app was checked
+  adminJwt(userId: string) {
+    return AuthChecker.signJWT({ id: userId, twoFactor: true });
+  }
+
   async activate(code: string, tracking: string) {
     const user = AuthChecker.verifyJWT(code) as {
       id: string;
@@ -479,7 +488,7 @@ export class AuthService {
       // This path bypasses routeAuth, so join the inviting org here too (OAuth
       // accounts are always activated, so there is no activation gate to clear).
       const addedOrg =
-        addToOrg && typeof addToOrg !== 'boolean'
+        addToOrg && typeof addToOrg !== 'boolean' && !checkExists.isSuperAdmin
           ? await this._organizationService.addUserToOrg(
               checkExists.id,
               addToOrg.id,

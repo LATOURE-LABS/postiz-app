@@ -29,8 +29,28 @@ export const inLanguage = (language: EmailLanguage, html: string) =>
 export const languageOfEmail = (html: string) =>
   supported(html.match(/^\s*<div lang="([a-zA-Z_-]+)">/)?.[1]) || 'en';
 
+// What the administrator log records
+export type AdminAction =
+  | 'sign_in'
+  | 'trial_extended'
+  | 'plan_given'
+  | 'plan_removed'
+  | 'network_changed'
+  | 'ai_changed';
+
 const texts = {
   en: {
+    adminActions: {
+      sign_in: 'Sign-in to the back office',
+      trial_extended: 'Trial extended',
+      plan_given: 'Plan given by hand',
+      plan_removed: 'Plan removed',
+      network_changed: 'Network opened or closed',
+      ai_changed: 'AI settings changed',
+    } as Record<AdminAction, string>,
+    adminAlertSubject: (action: string) => `Security: ${action}`,
+    adminAlert: (lines: string[]) =>
+      `${lines.join('<br />')}<br /><br />If it was not you, change the password of this account now.`,
     activateSubject: () => 'Activate your account',
     activate: (url: string) =>
       `Click <a href="${url}">here</a> to activate your account`,
@@ -61,6 +81,17 @@ const texts = {
       }`,
   },
   fr: {
+    adminActions: {
+      sign_in: 'Connexion au back-office',
+      trial_extended: 'Essai prolongé',
+      plan_given: 'Offre attribuée à la main',
+      plan_removed: 'Offre retirée',
+      network_changed: 'Réseau ouvert ou fermé',
+      ai_changed: "Réglages de l'IA modifiés",
+    } as Record<AdminAction, string>,
+    adminAlertSubject: (action: string) => `Sécurité : ${action}`,
+    adminAlert: (lines: string[]) =>
+      `${lines.join('<br />')}<br /><br />Si ce n'est pas vous, changez tout de suite le mot de passe de ce compte.`,
     activateSubject: () => 'Activez votre compte',
     activate: (url: string) =>
       `Cliquez <a href="${url}">ici</a> pour activer votre compte`,

@@ -13,4 +13,11 @@ export class AdminSetPlanDto {
   @IsIn(offeredTiers)
   @IsDefined()
   tier: string;
+
+  // a plan given by hand always ends
+  @IsInt()
+  @Min(1)
+  @Max(12)
+  @IsDefined()
+  months: number;
 }

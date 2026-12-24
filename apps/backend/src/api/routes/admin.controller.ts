@@ -3,12 +3,21 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpException,
   Param,
   Post,
   Put,
   Query,
+  Res,
 } from '@nestjs/common';
+import { Response } from 'express';
+import { ClientIp } from '@gitroom/nestjs-libraries/user/client.ip';
+import { sessionExpires } from '@gitroom/helpers/auth/session';
+import { getCookieUrlFromDomain } from '@gitroom/helpers/subdomain/subdomain.management';
+import { AuthService } from '@gitroom/backend/services/auth/auth.service';
+import { AdminSecurityService } from '@gitroom/nestjs-libraries/database/prisma/admin-security/admin-security.service';
+import { AdminCodeDto } from '@gitroom/nestjs-libraries/dtos/admin/admin-code.dto';
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
 import { User } from '@prisma/client';
 import { ApiTags } from '@nestjs/swagger';
@@ -44,13 +53,64 @@ export class AdminController {
     private _adminClientsService: AdminClientsService,
     private _paymentService: PaymentService,
     private _aiUsageService: AiUsageService,
-    private _mediaService: MediaService
+    private _mediaService: MediaService,
+    private _adminSecurityService: AdminSecurityService,
+    private _authService: AuthService
   ) {}
 
   private assertSuperAdmin(user: User) {
     if (!user?.isSuperAdmin) {
       throw new HttpException('Unauthorized', 400);
     }
+  }
+
+  // The first sign-in: the secret and its QR code for an authenticator app
+  @Post('/two-factor/setup')
+  setupTwoFactor(@GetUserFromRequest() user: User) {
+    this.assertSuperAdmin(user);
+    return this._adminSecurityService.setup(user);
+  }
+
+  // The code of the app, after the password: opens the back office
+  @Post('/two-factor/verify')
+  async verifyTwoFactor(
+    @GetUserFromRequest() user: User,
+    @Body() body: AdminCodeDto,
+    @ClientIp() ip: string,
+    @Res({ passthrough: true }) response: Response
+  ) {
+    this.assertSuperAdmin(user);
+    await this._adminSecurityService.signIn(user, body.code, ip);
+
+    const jwt = this._authService.adminJwt(user.id);
+    response.cookie('auth', jwt, {
+      domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
+      ...(!process.env.NOT_SECURED
+        ? {
+            secure: true,
+            httpOnly: true,
+            sameSite: 'none',
+          }
+        : {}),
+      expires: sessionExpires(true),
+    });
+    if (process.env.NOT_SECURED) {
+      response.header('auth', jwt);
+    }
+    return { success: true };
+  }
+
+  @Get('/log')
+  listLog(
+    @GetUserFromRequest() user: User,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string
+  ) {
+    this.assertSuperAdmin(user);
+    return this._adminSecurityService.listLog(
+      parseInt(page || '', 10) || 0,
+      parseInt(limit || '', 10) || 20
+    );
   }
 
   @Get('/errors')
@@ -104,17 +164,30 @@ export class AdminController {
   }
 
   @Put('/networks/:identifier')
-  setNetwork(
+  async setNetwork(
     @GetUserFromRequest() user: User,
     @Param('identifier') identifier: string,
-    @Body() body: ProviderAvailabilityDto
+    @Body() body: ProviderAvailabilityDto,
+    @ClientIp() ip: string
   ) {
     this.assertSuperAdmin(user);
-    return this._providerAvailabilityService.setEnabled(
+    const networks = await this._providerAvailabilityService.setEnabled(
       identifier,
       body.enabled
     );
+    await this._adminSecurityService.record(
+      {
+        userId: user.id,
+        email: user.email,
+        action: 'network_changed',
+        details: `${identifier}: ${body.enabled ? 'on' : 'off'}`,
+        ip,
+      },
+      false
+    );
+    return networks;
   }
+
   @Get('/clients')
   listClients(
     @GetUserFromRequest() user: User,
@@ -153,13 +226,25 @@ export class AdminController {
   }
 
   @Put('/clients/:id/trial')
-  extendTrial(
+  async extendTrial(
     @GetUserFromRequest() user: User,
     @Param('id') id: string,
-    @Body() body: AdminExtendTrialDto
+    @Body() body: AdminExtendTrialDto,
+    @ClientIp() ip: string,
+    @Headers('x-admin-code') code?: string
   ) {
     this.assertSuperAdmin(user);
-    return this._adminClientsService.extendTrial(id, body.days);
+    await this._adminSecurityService.checkCode(user.id, code);
+    const trial = await this._adminClientsService.extendTrial(id, body.days);
+    await this._adminSecurityService.record({
+      userId: user.id,
+      email: user.email,
+      action: 'trial_extended',
+      organizationId: id,
+      details: `+${body.days} d`,
+      ip,
+    });
+    return trial;
   }
 
   // A plan given by hand (paid outside of the app), the same way the
@@ -168,24 +253,52 @@ export class AdminController {
   async setPlan(
     @GetUserFromRequest() user: User,
     @Param('id') id: string,
-    @Body() body: AdminSetPlanDto
+    @Body() body: AdminSetPlanDto,
+    @ClientIp() ip: string,
+    @Headers('x-admin-code') code?: string
   ) {
     this.assertSuperAdmin(user);
-    return this._adminClientsService.setPlan(
+    await this._adminSecurityService.checkCode(user.id, code);
+    const result = await this._adminClientsService.setPlan(
       id,
       user.id,
       body.tier,
-      this._paymentService.getDefaultProviderName('web')
+      this._paymentService.getDefaultProviderName('web'),
+      body.months
     );
+    await this._adminSecurityService.record({
+      userId: user.id,
+      email: user.email,
+      action: 'plan_given',
+      organizationId: id,
+      details: `${body.tier}, ${body.months} m`,
+      ip,
+    });
+    return result;
   }
 
   // Removes the plan here only: a subscription paid through a payment
   // provider must also be cancelled there
   @Delete('/clients/:id/plan')
-  removePlan(@GetUserFromRequest() user: User, @Param('id') id: string) {
+  async removePlan(
+    @GetUserFromRequest() user: User,
+    @Param('id') id: string,
+    @ClientIp() ip: string,
+    @Headers('x-admin-code') code?: string
+  ) {
     this.assertSuperAdmin(user);
-    return this._adminClientsService.removePlan(id);
+    await this._adminSecurityService.checkCode(user.id, code);
+    const result = await this._adminClientsService.removePlan(id);
+    await this._adminSecurityService.record({
+      userId: user.id,
+      email: user.email,
+      action: 'plan_removed',
+      organizationId: id,
+      ip,
+    });
+    return result;
   }
+
   // The AI settings (model, credits) and this month's AI spend
   @Get('/ai')
   async aiSettings(@GetUserFromRequest() user: User) {
@@ -201,12 +314,18 @@ export class AdminController {
   }
 
   @Put('/ai')
-  updateAiSettings(
+  async updateAiSettings(
     @GetUserFromRequest() user: User,
-    @Body() body: AiSettingsDto
+    @Body() body: AiSettingsDto,
+    @ClientIp() ip: string
   ) {
     this.assertSuperAdmin(user);
-    return this._aiUsageService.updateSettings(body);
+    const settings = await this._aiUsageService.updateSettings(body);
+    await this._adminSecurityService.record(
+      { userId: user.id, email: user.email, action: 'ai_changed', ip },
+      false
+    );
+    return settings;
   }
 
   // Makes the previews of the files saved before they existed, one batch

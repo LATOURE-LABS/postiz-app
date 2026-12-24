@@ -5,6 +5,7 @@ import {
   isInTrial,
   TRIAL_TIER,
 } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
+import { permanentSubscription } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/permanent.access';
 import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
 import { AiUsageService } from '@gitroom/nestjs-libraries/database/prisma/ai-usage/ai-usage.service';
 
@@ -28,10 +29,19 @@ type ClientOrganization = {
     provider: string;
     createdAt: Date;
     cancelAt: Date | null;
+    isLifetime: boolean;
     deletedAt: Date | null;
   } | null;
   _count: { users: number };
 };
+
+// The access given on the server (permanent.access.ts) is not in the database
+const withPermanentAccess = <O extends { id: string; subscription: unknown }>(
+  org: O
+): O => ({
+  ...org,
+  subscription: permanentSubscription(org.id) || org.subscription,
+});
 
 // The organizations of the instance, for the super admin back office
 @Injectable()
@@ -88,6 +98,7 @@ export class AdminClientsService {
               provider: org.subscription!.provider,
               createdAt: org.subscription!.createdAt,
               cancelAt: org.subscription!.cancelAt,
+              isLifetime: org.subscription!.isLifetime,
             }
           : null,
       // when the last plan was removed, for a cancelled client
@@ -126,7 +137,7 @@ export class AdminClientsService {
       page,
       clients: organizations.map((org) =>
         this.row(
-          org,
+          withPermanentAccess(org),
           org.users[0]?.user?.email || null,
           channels.filter((c) => c.organizationId === org.id),
           aiCost.get(org.id) || 0
@@ -138,11 +149,12 @@ export class AdminClientsService {
   // A client in full: the line of the list, the plan, members, customers
   // (brands) with their channels and the AI credits of the period
   async get(organizationId: string) {
-    const [org, customers, integrations] =
+    const [found, customers, integrations] =
       await this._adminClientsRepository.getClient(organizationId);
-    if (!org) {
+    if (!found) {
       throw new HttpException('Organization not found', 404);
     }
+    const org = withPermanentAccess(found);
 
     const [credits, usage] = await Promise.all([
       this._aiUsageService.credits(organizationId),
@@ -224,7 +236,8 @@ export class AdminClientsService {
     organizationId: string,
     adminUserId: string,
     tier: string,
-    provider: string
+    provider: string,
+    months: number
   ) {
     if (await this._subscriptionService.getSubscription(organizationId)) {
       throw new HttpException(
@@ -236,7 +249,8 @@ export class AdminClientsService {
       organizationId,
       adminUserId,
       tier,
-      provider
+      provider,
+      dayjs().add(months, 'month').toDate()
     );
     return { success: true };
   }

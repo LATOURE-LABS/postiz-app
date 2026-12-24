@@ -143,6 +143,30 @@ export class SubscriptionService {
     );
   }
 
+  // Removes the plans given by hand that are over (expirePlansWorkflow)
+  async expirePlans() {
+    let expired = 0;
+    for (const plan of await this._subscriptionRepository.getEndedPlans()) {
+      try {
+        if (
+          await this.deleteSubscriptionByOrgId(
+            plan.organizationId,
+            plan.provider
+          )
+        ) {
+          expired++;
+        }
+      } catch (err) {
+        // one plan must not keep the next ones open
+        console.error(
+          `Could not end the plan of organization ${plan.organizationId}:`,
+          err
+        );
+      }
+    }
+    return { expired };
+  }
+
   // A plan set by another provider takes over the organization's row: a
   // plan given by hand (a row left by a removed plan is reused when the new
   // plan is saved). A lifetime plan is never taken over (false).
@@ -344,7 +368,8 @@ export class SubscriptionService {
     period: 'MONTHLY' | 'YEARLY',
     cancelAt: number | null,
     code?: string,
-    org?: string
+    org?: string,
+    endsAt: Date | null = null
   ) {
     if (!code) {
       if (!(await this.isManagedBy(customerId, provider))) {
@@ -374,7 +399,8 @@ export class SubscriptionService {
       period,
       cancelAt,
       code,
-      org ? { id: org } : undefined
+      org ? { id: org } : undefined,
+      endsAt
     );
     await this.disableOverNetworkLimit(billing, org, customerId);
     return saved;
@@ -697,7 +723,8 @@ export class SubscriptionService {
     orgId: string,
     userId: string,
     subscription: any,
-    provider: string
+    provider: string,
+    endsAt: Date | null = null
   ) {
     await this._subscriptionRepository.setCustomerId(orgId, userId);
     return this.createOrUpdateSubscription(
@@ -708,9 +735,11 @@ export class SubscriptionService {
       pricing[subscription].channel!,
       subscription,
       'MONTHLY',
-      null,
+      // shown to the client as the end of the plan
+      endsAt && dayjs(endsAt).unix(),
       undefined,
-      orgId
+      orgId,
+      endsAt
     );
   }
 }

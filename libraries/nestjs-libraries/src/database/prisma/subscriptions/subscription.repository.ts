@@ -4,6 +4,7 @@ import {
   PrismaTransaction,
 } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import dayjs from 'dayjs';
+import { permanentSubscription } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/permanent.access';
 
 @Injectable()
 export class SubscriptionRepository {
@@ -49,13 +50,16 @@ export class SubscriptionRepository {
     });
   }
 
-  getSubscriptionByOrganizationId(organizationId: string) {
-    return this._subscription.model.subscription.findFirst({
-      where: {
-        organizationId,
-        deletedAt: null,
-      },
-    });
+  async getSubscriptionByOrganizationId(organizationId: string) {
+    return (
+      permanentSubscription(organizationId) ||
+      (await this._subscription.model.subscription.findFirst({
+        where: {
+          organizationId,
+          deletedAt: null,
+        },
+      }))
+    );
   }
 
   updateConnectedStatus(account: string, accountCharges: boolean) {
@@ -146,12 +150,19 @@ export class SubscriptionRepository {
     });
   }
 
-  async getSubscriptionByOrgId(orgId: string) {
-    return this._subscription.model.subscription.findFirst({
+  getSubscriptionByOrgId(orgId: string) {
+    return this.getSubscriptionByOrganizationId(orgId);
+  }
+
+  // the plans given by hand that are over
+  getEndedPlans() {
+    return this._subscription.model.subscription.findMany({
       where: {
-        organizationId: orgId,
         deletedAt: null,
+        isLifetime: false,
+        endsAt: { lte: new Date() },
       },
+      select: { organizationId: true, provider: true },
     });
   }
 
@@ -184,7 +195,8 @@ export class SubscriptionRepository {
     period: 'MONTHLY' | 'YEARLY',
     cancelAt: number | null,
     code?: string,
-    org?: { id: string }
+    org?: { id: string },
+    endsAt: Date | null = null
   ) {
     const findOrg =
       org || (await this.getOrganizationByCustomerId(customerId))!;
@@ -218,6 +230,7 @@ export class SubscriptionRepository {
         identifier,
         isLifetime: !!code,
         cancelAt: cancelAt ? new Date(cancelAt * 1000) : null,
+        endsAt,
         deletedAt: null,
       },
       create: {
@@ -228,6 +241,7 @@ export class SubscriptionRepository {
         totalChannels,
         period,
         cancelAt: cancelAt ? new Date(cancelAt * 1000) : null,
+        endsAt,
         identifier,
         deletedAt: null,
       },
@@ -266,12 +280,7 @@ export class SubscriptionRepository {
   }
 
   getSubscription(organizationId: string) {
-    return this._subscription.model.subscription.findFirst({
-      where: {
-        organizationId,
-        deletedAt: null,
-      },
-    });
+    return this.getSubscriptionByOrganizationId(organizationId);
   }
 
   async getCreditsFrom(

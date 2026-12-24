@@ -86,35 +86,6 @@ export class OrganizationRepository {
     return this._organization.model.organization.count();
   }
 
-  getSuperAdminUser(orgId: string) {
-    return this._userOrg.model.userOrganization.findFirst({
-      where: {
-        organizationId: orgId,
-        disabled: false,
-        user: {
-          isSuperAdmin: true,
-          deletedAt: null,
-        },
-      },
-    });
-  }
-
-  getPrivilegedNonSuperAdminUser(orgId: string) {
-    return this._userOrg.model.userOrganization.findFirst({
-      where: {
-        organizationId: orgId,
-        disabled: false,
-        role: {
-          in: [Role.SUPERADMIN, Role.ADMIN],
-        },
-        user: {
-          isSuperAdmin: false,
-          deletedAt: null,
-        },
-      },
-    });
-  }
-
   async getUserOrg(id: string) {
     const userOrg = await this._userOrg.model.userOrganization.findFirst({
       where: {

@@ -1,3 +1,4 @@
+import { permanentOrganizations } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/permanent.access';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -34,6 +35,17 @@ export class AdminClientsRepository {
 
   // the same rules as AdminClientsService.status()
   private statusWhere(status?: string): Prisma.OrganizationWhereInput {
+    // the access given on the server is not in the database
+    const permanent = permanentOrganizations();
+    if (!status || !permanent.length) {
+      return this.storedStatusWhere(status);
+    }
+    return status === 'subscribed'
+      ? { OR: [this.storedStatusWhere(status), { id: { in: permanent } }] }
+      : { AND: [this.storedStatusWhere(status), { id: { notIn: permanent } }] };
+  }
+
+  private storedStatusWhere(status?: string): Prisma.OrganizationWhereInput {
     const now = new Date();
     // a removed plan keeps its row, with `deletedAt` set
     const removedPlan: Prisma.OrganizationWhereInput = {
@@ -90,6 +102,7 @@ export class AdminClientsRepository {
               provider: true,
               createdAt: true,
               cancelAt: true,
+              isLifetime: true,
               deletedAt: true,
             },
           },

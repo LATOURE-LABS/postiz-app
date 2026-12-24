@@ -37,6 +37,9 @@ import { ChangePasswordDto } from '@gitroom/nestjs-libraries/dtos/users/change.p
 import { OrganizationNameDto } from '@gitroom/nestjs-libraries/dtos/users/organization.name.dto';
 import { HttpForbiddenException } from '@gitroom/nestjs-libraries/services/exception.filter';
 import { RealIP } from 'nestjs-real-ip';
+import { sessionExpires } from '@gitroom/helpers/auth/session';
+import { AttemptsService } from '@gitroom/nestjs-libraries/services/attempts.service';
+import { AdminSecurityService } from '@gitroom/nestjs-libraries/database/prisma/admin-security/admin-security.service';
 import { UserAgent } from '@gitroom/nestjs-libraries/user/user.agent';
 import { TrackEnum } from '@gitroom/nestjs-libraries/user/track.enum';
 import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
@@ -58,7 +61,9 @@ export class UsersController {
     private _userService: UsersService,
     private _trackService: TrackService,
     private _permissionsService: PermissionsService,
-    private _customerAccessService: CustomerAccessService
+    private _customerAccessService: CustomerAccessService,
+    private _adminSecurityService: AdminSecurityService,
+    private _attemptsService: AttemptsService
   ) {}
 
   @Get('/chatbase-token')
@@ -98,6 +103,26 @@ export class UsersController {
     @GetOrgFromRequest() organization: Organization,
     @Req() req: Request
   ) {
+    // an administrator account has no organization, only the back office
+    if (user.isSuperAdmin) {
+      return {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        lastName: user.lastName,
+        language: user.language,
+        admin: true,
+        // what is left before the back office opens: `setup` (no
+        // authenticator app yet), `code` (its code), or `done`
+        // @ts-ignore
+        twoFactor: req.codeChecked
+          ? 'done'
+          : (await this._adminSecurityService.hasTwoFactor(user.id))
+          ? 'code'
+          : 'setup',
+      };
+    }
+
     if (!organization) {
       throw new HttpForbiddenException();
     }
@@ -256,22 +281,16 @@ export class UsersController {
   async changePassword(
     @GetUserFromRequest() user: User,
     @Body() body: ChangePasswordDto,
-    @Req() req: Request,
     @Res({ passthrough: true }) response: Response
   ) {
+    await this._attemptsService.take([
+      { key: `password:${user.id}`, limit: 10, minutes: 15 },
+    ]);
     await this._userService.changePassword(
       user.id,
       body.current,
       body.password
     );
-
-    // an impersonated user's password: the session is the admin's own
-    if (
-      user.isSuperAdmin &&
-      (req.cookies?.impersonate || req.headers.impersonate)
-    ) {
-      return;
-    }
 
     const jwt = await this._authService.sessionJwt(user.id);
     if (!jwt) {
@@ -287,7 +306,7 @@ export class UsersController {
             sameSite: 'none',
           }
         : {}),
-      expires: new Date(Date.now() + 1000 * 60 * 60 * 24 * 365),
+      expires: sessionExpires(),
     });
 
     if (process.env.NOT_SECURED) {

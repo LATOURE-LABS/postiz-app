@@ -23,7 +23,9 @@ import { ResendActivationDto } from '@gitroom/nestjs-libraries/dtos/auth/resend-
 import { ApiTags } from '@nestjs/swagger';
 import { getCookieUrlFromDomain } from '@gitroom/helpers/subdomain/subdomain.management';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
-import { RealIP } from 'nestjs-real-ip';
+import { ClientIp } from '@gitroom/nestjs-libraries/user/client.ip';
+import { sessionExpires } from '@gitroom/helpers/auth/session';
+import { AttemptsService } from '@gitroom/nestjs-libraries/services/attempts.service';
 import { UserAgent } from '@gitroom/nestjs-libraries/user/user.agent';
 import { Provider } from '@prisma/client';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
@@ -40,7 +42,8 @@ export class AuthController {
     private _authService: AuthService,
     private _emailService: EmailService,
     private _attributionService: AttributionService,
-    private _trackService: TrackService
+    private _trackService: TrackService,
+    private _attemptsService: AttemptsService
   ) {}
 
   @Get('/can-register')
@@ -63,9 +66,13 @@ export class AuthController {
     @Req() req: Request,
     @Body() body: CreateOrgUserDto,
     @Res({ passthrough: false }) response: Response,
-    @RealIP() ip: string,
+    @ClientIp() ip: string,
     @UserAgent() userAgent: string
   ) {
+    await this._attemptsService.take([
+      { key: `register:${ip}`, limit: 30, minutes: 60 },
+    ]);
+
     // a team invitation, in the body or in the `org` cookie
     const invitation = this._authService.readInvitation(
       body.org || req?.cookies?.org
@@ -127,7 +134,7 @@ export class AuthController {
               sameSite: 'none',
             }
           : {}),
-        expires: new Date(Date.now() + 1000 * 60 * 60 * 24 * 365),
+        expires: sessionExpires(),
       });
 
       if (process.env.NOT_SECURED) {
@@ -144,7 +151,7 @@ export class AuthController {
                 sameSite: 'none',
               }
             : {}),
-          expires: new Date(Date.now() + 1000 * 60 * 60 * 24 * 365),
+          expires: sessionExpires(),
         });
 
         if (process.env.NOT_SECURED) {
@@ -169,9 +176,20 @@ export class AuthController {
     @Req() req: Request,
     @Body() body: LoginUserDto,
     @Res({ passthrough: false }) response: Response,
-    @RealIP() ip: string,
+    @ClientIp() ip: string,
     @UserAgent() userAgent: string
   ) {
+    // many people can share an address (mobile networks), so it has a higher
+    // limit than one account tried from one address
+    const attempts = [
+      { key: `login:${body.email}:${ip}`, limit: 10, minutes: 15 },
+      { key: `login:${body.email}`, limit: 50, minutes: 60 },
+    ];
+    await this._attemptsService.take([
+      { key: `login-ip:${ip}`, limit: 100, minutes: 15 },
+      ...(body.provider === Provider.LOCAL ? attempts : []),
+    ]);
+
     try {
       // a team invitation, in the body or in the `org` cookie
       const invitation = this._authService.readInvitation(
@@ -186,6 +204,7 @@ export class AuthController {
         invitation.invite || false
       );
       const { jwt, addedOrg } = result;
+      await this._attemptsService.clear(attempts);
 
       response.cookie('auth', jwt, {
         domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
@@ -196,7 +215,7 @@ export class AuthController {
               sameSite: 'none',
             }
           : {}),
-        expires: new Date(Date.now() + 1000 * 60 * 60 * 24 * 365),
+        expires: sessionExpires(),
       });
 
       if (process.env.NOT_SECURED) {
@@ -213,7 +232,7 @@ export class AuthController {
                 sameSite: 'none',
               }
             : {}),
-          expires: new Date(Date.now() + 1000 * 60 * 60 * 24 * 365),
+          expires: sessionExpires(),
         });
 
         if (process.env.NOT_SECURED) {
@@ -229,6 +248,13 @@ export class AuthController {
     } catch (e: any) {
       response.status(400).type('text/plain').send(e.message);
     }
+  }
+
+  private limitEmails(kind: string, email: string, ip: string) {
+    return this._attemptsService.take([
+      { key: `${kind}:${email}`, limit: 5, minutes: 60 },
+      { key: `${kind}-ip:${ip}`, limit: 30, minutes: 60 },
+    ]);
   }
 
   // With a team invitation: the organization joined (null when it was not),
@@ -249,7 +275,8 @@ export class AuthController {
   }
 
   @Post('/forgot')
-  async forgot(@Body() body: ForgotPasswordDto) {
+  async forgot(@Body() body: ForgotPasswordDto, @ClientIp() ip: string) {
+    await this.limitEmails('forgot', body.email, ip);
     try {
       await this._authService.forgot(body.email);
       return {
@@ -328,7 +355,7 @@ export class AuthController {
             sameSite: 'none',
           }
         : {}),
-      expires: new Date(Date.now() + 1000 * 60 * 60 * 24 * 365),
+      expires: sessionExpires(),
     });
 
     if (process.env.NOT_SECURED) {
@@ -341,7 +368,11 @@ export class AuthController {
   }
 
   @Post('/resend-activation')
-  async resendActivation(@Body() body: ResendActivationDto) {
+  async resendActivation(
+    @Body() body: ResendActivationDto,
+    @ClientIp() ip: string
+  ) {
+    await this.limitEmails('activation', body.email, ip);
     try {
       await this._authService.resendActivationEmail(body.email);
       return {
@@ -443,7 +474,7 @@ export class AuthController {
             sameSite: 'none',
           }
         : {}),
-      expires: new Date(Date.now() + 1000 * 60 * 60 * 24 * 365),
+      expires: sessionExpires(),
     });
 
     if (process.env.NOT_SECURED) {
@@ -463,7 +494,7 @@ export class AuthController {
               sameSite: 'none',
             }
           : {}),
-        expires: new Date(Date.now() + 1000 * 60 * 60 * 24 * 365),
+        expires: sessionExpires(),
       });
 
       if (process.env.NOT_SECURED) {

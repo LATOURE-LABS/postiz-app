@@ -223,13 +223,10 @@ export class OrganizationService {
     return this._organizationRepository.getOrgByApiKey(api);
   }
 
-  async canUseSuperAdminApi(orgId: string) {
-    const [superAdmin, privilegedOther] = await Promise.all([
-      this._organizationRepository.getSuperAdminUser(orgId),
-      this._organizationRepository.getPrivilegedNonSuperAdminUser(orgId),
-    ]);
-
-    return !!superAdmin && !privilegedOther;
+  // The API key of an organization never reaches the other ones: administrator
+  // accounts have no organization, they only act from the back office
+  async canUseSuperAdminApi(_orgId: string) {
+    return false;
   }
 
   getUserOrg(id: string) {

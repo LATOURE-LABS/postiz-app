@@ -371,10 +371,13 @@ model Subscription {
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
   deletedAt        DateTime?
+  // when a plan given by hand ends (expirePlansWorkflow removes it then)
+  endsAt           DateTime?
   organization     Organization     @relation(fields: [organizationId], references: [id])
 
   @@index([organizationId])
   @@index([deletedAt])
+  @@index([endsAt])
 }
 
 model Customer {
@@ -1978,6 +1981,31 @@ model ProviderAvailability {
   enabled    Boolean  @default(false)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+}
+
+// The authenticator app of an administrator account
+model AdminTwoFactor {
+  userId      String    @id
+  // encrypted like the channel tokens (EncryptionService)
+  secret      String
+  // time step of the last code used: a code works once
+  lastStep    Int       @default(0)
+  confirmedAt DateTime?
+  createdAt   DateTime  @default(now())
+}
+
+// What the administrators did in the back office; nothing removes a row
+model AdminLog {
+  id             String   @id @default(uuid())
+  userId         String
+  email          String
+  action         String
+  organizationId String?
+  details        String?
+  ip             String?
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
 }
 
 // One row ("default"): the AI settings a super admin edits in /admin/ai

@@ -3,6 +3,7 @@ import { Activity, ActivityMethod } from 'nestjs-temporal-core';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { Integration } from '@prisma/client';
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
+import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
 import { DailyStatsService } from '@gitroom/nestjs-libraries/database/prisma/daily-stats/daily-stats.service';
 
 @Injectable()
@@ -11,7 +12,8 @@ export class IntegrationsActivity {
   constructor(
     private _integrationService: IntegrationService,
     private _refreshIntegrationService: RefreshIntegrationService,
-    private _dailyStatsService: DailyStatsService
+    private _dailyStatsService: DailyStatsService,
+    private _subscriptionService: SubscriptionService
   ) {}
 
   @ActivityMethod()
@@ -28,6 +30,11 @@ export class IntegrationsActivity {
   @ActivityMethod()
   async checkTokens() {
     return this._integrationService.checkTokens();
+  }
+
+  @ActivityMethod()
+  async expirePlans() {
+    return this._subscriptionService.expirePlans();
   }
 
   @ActivityMethod()

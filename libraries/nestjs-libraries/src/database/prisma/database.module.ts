@@ -73,6 +73,9 @@ import { CustomerAccessService } from '@gitroom/nestjs-libraries/database/prisma
 import { InboxRepository } from '@gitroom/nestjs-libraries/database/prisma/inbox/inbox.repository';
 import { InboxService } from '@gitroom/nestjs-libraries/database/prisma/inbox/inbox.service';
 import { DailyStatsRepository } from '@gitroom/nestjs-libraries/database/prisma/daily-stats/daily-stats.repository';
+import { AdminSecurityRepository } from '@gitroom/nestjs-libraries/database/prisma/admin-security/admin-security.repository';
+import { AdminSecurityService } from '@gitroom/nestjs-libraries/database/prisma/admin-security/admin-security.service';
+import { AttemptsService } from '@gitroom/nestjs-libraries/services/attempts.service';
 import { DailyStatsService } from '@gitroom/nestjs-libraries/database/prisma/daily-stats/daily-stats.service';
 
 @Global()
@@ -157,6 +160,9 @@ import { DailyStatsService } from '@gitroom/nestjs-libraries/database/prisma/dai
     InboxService,
     DailyStatsRepository,
     DailyStatsService,
+    AdminSecurityRepository,
+    AdminSecurityService,
+    AttemptsService,
   ],
   get exports() {
     return this.providers;

@@ -1,5 +1,6 @@
 import { Injectable, NestMiddleware } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
+import { adminMayUse, isSessionOver } from '@gitroom/helpers/auth/session';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import { User } from '@prisma/client';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
@@ -44,6 +45,17 @@ const refuseStaleSelection = (res: Response, cookie: string) => {
   res.status(403).send();
 };
 
+const isForeignRequest = (req: Request) => {
+  const origin = req.headers.origin;
+  return (
+    !!origin &&
+    !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
+    ![process.env.FRONTEND_URL, process.env.MAIN_URL].some(
+      (url) => url && new URL(url).origin === origin
+    )
+  );
+};
+
 @Injectable()
 export class AuthMiddleware implements NestMiddleware {
   constructor(
@@ -55,11 +67,18 @@ export class AuthMiddleware implements NestMiddleware {
     if (!auth) {
       throw new HttpForbiddenException();
     }
+    // the cookie goes along with a form another site posts here
+    if (!req.headers.auth && isForeignRequest(req)) {
+      res.status(403).json({ message: 'Request from another site' });
+      return;
+    }
     try {
       // Verify the JWT signature only. Never trust authorization-relevant
       // claims (id, isSuperAdmin, activated) from the token body — always
       // re-resolve the user from the database using the id.
-      const payload = AuthService.verifyJWT(auth) as User | null;
+      const payload = AuthService.verifyJWT(auth) as
+        | (User & { iat?: number; expires?: string; twoFactor?: boolean })
+        | null;
       const orgHeader = req.cookies.showorg || req.headers.showorg;
 
       if (!payload?.id || typeof payload.id !== 'string') {
@@ -86,41 +105,28 @@ export class AuthMiddleware implements NestMiddleware {
         throw new HttpForbiddenException();
       }
 
-      const impersonate = req.cookies.impersonate || req.headers.impersonate;
-      if (user?.isSuperAdmin && impersonate) {
-        const loadImpersonate = await this._organizationService.getUserOrg(
-          impersonate
-        );
+      if (isSessionOver(payload, user.isSuperAdmin)) {
+        throw new HttpForbiddenException();
+      }
 
-        if (loadImpersonate) {
-          user = loadImpersonate.user;
-          user.isSuperAdmin = true;
-          delete user.password;
-
-          // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-          // @ts-expect-error
-          req.user = user;
-
-          // @ts-ignore
-          loadImpersonate.organization.users =
-            loadImpersonate.organization.users.filter(
-              (f) => f.userId === user.id
-            );
-          // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-          // @ts-expect-error
-          req.org = loadImpersonate.organization;
-
-          setSentryUserContext({
-            userId: user.id,
-            email: user.email,
-            orgId: loadImpersonate.organization.id,
-            paymentId: loadImpersonate.organization.paymentId,
-          });
-          next();
+      // An administrator account is only for the back office: it never gets an
+      // organization, its own or the one of a client
+      if (user.isSuperAdmin) {
+        const codeChecked = payload.twoFactor === true;
+        if (!adminMayUse(req.method, req.originalUrl, codeChecked)) {
+          res
+            .status(403)
+            .json({ message: 'Administrator accounts only use the back office' });
           return;
         }
-
-        refuseStaleSelection(res, 'impersonate');
+        delete user.password;
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-expect-error
+        req.user = user;
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-expect-error
+        req.codeChecked = codeChecked;
+        next();
         return;
       }
 

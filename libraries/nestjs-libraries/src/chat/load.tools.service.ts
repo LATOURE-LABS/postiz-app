@@ -1,5 +1,5 @@
 import { brandName } from '@gitroom/helpers/utils/brand';
-import { Injectable } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { Agent } from '@mastra/core/agent';
 import { AiClientService } from '@gitroom/nestjs-libraries/ai/ai.client.service';
 import { Memory } from '@mastra/memory';
@@ -9,6 +9,9 @@ import { ModuleRef } from '@nestjs/core';
 import { toolList } from '@gitroom/nestjs-libraries/chat/tools/tool.list';
 import { AgentToolInterface } from '@gitroom/nestjs-libraries/chat/agent.tool.interface';
 import dayjs from 'dayjs';
+import { getAuth } from '@gitroom/nestjs-libraries/chat/async.storage';
+import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
+import { isTrialEnabled } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/trial';
 
 export const AgentState = object({
   proverbs: array(string()).default([]),
@@ -23,8 +26,42 @@ const renderArray = (list: string[], show: boolean) => {
 export class LoadToolsService {
   constructor(
     private _moduleRef: ModuleRef,
-    private _aiClientService: AiClientService
+    private _aiClientService: AiClientService,
+    private _subscriptionService: SubscriptionService
   ) {}
+
+  // An MCP connection outlives the plan of its organization: as in the
+  // interface, everything can still be read, nothing can be created or changed
+  // (a scheduled post would only fail at its hour). The in-app agent has no MCP
+  // organization, its routes check the plan
+  private async requirePlan() {
+    const organization = getAuth<{ id: string }>();
+    if (
+      !organization ||
+      !(process.env.STRIPE_SECRET_KEY || isTrialEnabled()) ||
+      (await this._subscriptionService.hasActiveAccess(organization.id))
+    ) {
+      return;
+    }
+
+    throw new HttpException(
+      `The trial or the subscription of this workspace is over: posts and channels can be read, but nothing can be created or changed. Ask the user to choose a plan at ${process.env.FRONTEND_URL}/billing, then try again.`,
+      HttpStatus.PAYMENT_REQUIRED
+    );
+  }
+
+  private withPlan(tool: any) {
+    if (tool.mcp?.annotations?.readOnlyHint) {
+      return tool;
+    }
+
+    const execute = tool.execute;
+    tool.execute = async (...args: unknown[]) => {
+      await this.requirePlan();
+      return execute.apply(tool, args);
+    };
+    return tool;
+  }
 
   async loadTools(mcpOnly = false) {
     return (
@@ -38,7 +75,7 @@ export class LoadToolsService {
           .filter((p) => !p.available || p.available())
           .map(async (p) => ({
             name: p.name as string,
-            tool: await p.run(),
+            tool: this.withPlan(await p.run()),
           }))
       )
     ).reduce(
@@ -122,8 +159,12 @@ export class LoadToolsService {
 `;
       },
       // the Claude model picked in /admin/ai, read on every request
-      model: async () =>
-        this._aiClientService.aiSdk()(await this._aiClientService.model()),
+      model: async () => {
+        await this.requirePlan();
+        return this._aiClientService.aiSdk()(
+          await this._aiClientService.model()
+        );
+      },
       tools,
       memory: new Memory({
         storage: pStore,

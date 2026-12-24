@@ -260,18 +260,33 @@ export class OAuthRepository {
             id: true,
             email: true,
             activated: true,
+            organizations: {
+              select: { organizationId: true, role: true, disabled: true },
+            },
           },
         },
       },
     });
-    return (
-      authorization && {
-        ...authorization,
-        organization: withActiveSubscription(authorization.organization),
-      }
+
+    // A connection ends with the rights of the person who gave it: removed from
+    // the team, or no longer an administrator of the organization
+    const isAdmin = authorization?.user.organizations.some(
+      (member) =>
+        member.organizationId === authorization.organizationId &&
+        !member.disabled &&
+        member.role !== 'USER'
     );
+    if (!authorization || !isAdmin) {
+      return null;
+    }
+
+    return {
+      ...authorization,
+      organization: withActiveSubscription(authorization.organization),
+    };
   }
 
+  // never the token nor the secret of the app, even encrypted
   getApprovedApps(userId: string) {
     return this._oauthAuth.model.oAuthAuthorization.findMany({
       where: {
@@ -279,9 +294,16 @@ export class OAuthRepository {
         revokedAt: null,
         accessToken: { not: null },
       },
-      include: {
+      select: {
+        id: true,
+        createdAt: true,
+        updatedAt: true,
+        organization: { select: { id: true, name: true } },
         oauthApp: {
-          include: {
+          select: {
+            id: true,
+            name: true,
+            description: true,
             picture: true,
           },
         },

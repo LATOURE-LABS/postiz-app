@@ -235,6 +235,18 @@ export class OAuthAuthorizedController {
       return { redirect: redirectUrl.toString() };
     }
 
+    // The connection acts on the whole organization, whatever the brands of the
+    // person: only those who can read its API key can give one
+    if (
+      // @ts-ignore
+      !['ADMIN', 'SUPERADMIN'].includes(org.users?.[0]?.role)
+    ) {
+      throw new HttpException(
+        'Only an administrator of the organization can authorize an application',
+        HttpStatus.FORBIDDEN
+      );
+    }
+
     if (body.organization_id && body.organization_id !== org.id) {
       throw new HttpException(
         'The selected organization changed, reload the page and try again',

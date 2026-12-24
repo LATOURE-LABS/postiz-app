@@ -53,12 +53,15 @@ export class BrandVoiceDto implements BrandVoice {
   @MaxLength(2000, { each: true })
   examples: string[];
 
-  // null: the language of the text
-  @IsIn(['fr', 'en', null])
+  // null: the language of the text. Not a value of IsIn: the JSON schemas of the
+  // agent tools are made from every rule, and an enum with null breaks them all
+  @ValidateIf((o) => o.language !== null)
+  @IsIn(['fr', 'en'])
   language: 'fr' | 'en' | null;
 
   // null: the AI decides
-  @IsIn(['none', 'few', 'many', null])
+  @ValidateIf((o) => o.emojis !== null)
+  @IsIn(['none', 'few', 'many'])
   emojis: 'none' | 'few' | 'many' | null;
 }
 

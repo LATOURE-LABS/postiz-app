@@ -21,7 +21,7 @@ import { ForgotReturnPasswordDto } from '@gitroom/nestjs-libraries/dtos/auth/for
 import { ForgotPasswordDto } from '@gitroom/nestjs-libraries/dtos/auth/forgot.password.dto';
 import { ResendActivationDto } from '@gitroom/nestjs-libraries/dtos/auth/resend-activation.dto';
 import { ApiTags } from '@nestjs/swagger';
-import { getCookieUrlFromDomain } from '@gitroom/helpers/subdomain/subdomain.management';
+import { adminSite, cookieOptions } from '@gitroom/helpers/auth/admin.site';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { ClientIp } from '@gitroom/nestjs-libraries/user/client.ip';
 import { sessionExpires } from '@gitroom/helpers/auth/session';
@@ -111,7 +111,8 @@ export class AuthController {
         ip,
         userAgent,
         invitation.invite || false,
-        pixel
+        pixel,
+        adminSite(req)
       );
       const { jwt, addedOrg } = result;
       const joined = this.joinedOrg(invitation, result);
@@ -126,14 +127,7 @@ export class AuthController {
       }
 
       response.cookie('auth', jwt, {
-        domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
-        ...(!process.env.NOT_SECURED
-          ? {
-              secure: true,
-              httpOnly: true,
-              sameSite: 'none',
-            }
-          : {}),
+        ...cookieOptions(response.req),
         expires: sessionExpires(),
       });
 
@@ -143,14 +137,7 @@ export class AuthController {
 
       if (typeof addedOrg !== 'boolean' && addedOrg?.organizationId) {
         response.cookie('showorg', addedOrg.organizationId, {
-          domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
-          ...(!process.env.NOT_SECURED
-            ? {
-                secure: true,
-                httpOnly: true,
-                sameSite: 'none',
-              }
-            : {}),
+          ...cookieOptions(response.req),
           expires: sessionExpires(),
         });
 
@@ -201,20 +188,15 @@ export class AuthController {
         body,
         ip,
         userAgent,
-        invitation.invite || false
+        invitation.invite || false,
+        undefined,
+        adminSite(req)
       );
       const { jwt, addedOrg } = result;
       await this._attemptsService.clear(attempts);
 
       response.cookie('auth', jwt, {
-        domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
-        ...(!process.env.NOT_SECURED
-          ? {
-              secure: true,
-              httpOnly: true,
-              sameSite: 'none',
-            }
-          : {}),
+        ...cookieOptions(response.req),
         expires: sessionExpires(),
       });
 
@@ -224,14 +206,7 @@ export class AuthController {
 
       if (typeof addedOrg !== 'boolean' && addedOrg?.organizationId) {
         response.cookie('showorg', addedOrg.organizationId, {
-          domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
-          ...(!process.env.NOT_SECURED
-            ? {
-                secure: true,
-                httpOnly: true,
-                sameSite: 'none',
-              }
-            : {}),
+          ...cookieOptions(response.req),
           expires: sessionExpires(),
         });
 
@@ -275,10 +250,14 @@ export class AuthController {
   }
 
   @Post('/forgot')
-  async forgot(@Body() body: ForgotPasswordDto, @ClientIp() ip: string) {
+  async forgot(
+    @Req() req: Request,
+    @Body() body: ForgotPasswordDto,
+    @ClientIp() ip: string
+  ) {
     await this.limitEmails('forgot', body.email, ip);
     try {
-      await this._authService.forgot(body.email);
+      await this._authService.forgot(body.email, adminSite(req));
       return {
         forgot: true,
       };
@@ -290,8 +269,11 @@ export class AuthController {
   }
 
   @Post('/forgot-return')
-  async forgotReturn(@Body() body: ForgotReturnPasswordDto) {
-    const reset = await this._authService.forgotReturn(body);
+  async forgotReturn(
+    @Req() req: Request,
+    @Body() body: ForgotReturnPasswordDto
+  ) {
+    const reset = await this._authService.forgotReturn(body, adminSite(req));
     return {
       reset: !!reset,
     };
@@ -318,14 +300,7 @@ export class AuthController {
   ) {
     const state = `login-${makeSecureId(16)}`;
     response.cookie('oauth_state', state, {
-      domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
-      ...(!process.env.NOT_SECURED
-        ? {
-            secure: true,
-            httpOnly: true,
-            sameSite: 'none',
-          }
-        : {}),
+      ...cookieOptions(response.req),
       expires: new Date(Date.now() + 1000 * 60 * 10),
     });
 
@@ -347,14 +322,7 @@ export class AuthController {
     }
 
     response.cookie('auth', activate, {
-      domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
-      ...(!process.env.NOT_SECURED
-        ? {
-            secure: true,
-            httpOnly: true,
-            sameSite: 'none',
-          }
-        : {}),
+      ...cookieOptions(response.req),
       expires: sessionExpires(),
     });
 
@@ -458,7 +426,8 @@ export class AuthController {
       redirect_uri,
       state,
       req?.cookies?.oauth_state,
-      getOrgFromCookie
+      getOrgFromCookie,
+      adminSite(req)
     );
 
     if (token) {
@@ -466,14 +435,7 @@ export class AuthController {
     }
 
     response.cookie('auth', jwt, {
-      domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
-      ...(!process.env.NOT_SECURED
-        ? {
-            secure: true,
-            httpOnly: true,
-            sameSite: 'none',
-          }
-        : {}),
+      ...cookieOptions(response.req),
       expires: sessionExpires(),
     });
 
@@ -486,14 +448,7 @@ export class AuthController {
     // NOT_SECURED setup, which can't set cross-site cookies, still works.
     if (typeof addedOrg !== 'boolean' && addedOrg?.organizationId) {
       response.cookie('showorg', addedOrg.organizationId, {
-        domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
-        ...(!process.env.NOT_SECURED
-          ? {
-              secure: true,
-              httpOnly: true,
-              sameSite: 'none',
-            }
-          : {}),
+        ...cookieOptions(response.req),
         expires: sessionExpires(),
       });
 

@@ -5,21 +5,14 @@ import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import { User } from '@prisma/client';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
-import { getCookieUrlFromDomain } from '@gitroom/helpers/subdomain/subdomain.management';
+import { adminSite, adminUrl, cookieOptions, isWrongSite } from '@gitroom/helpers/auth/admin.site';
 import { HttpForbiddenException } from '@gitroom/nestjs-libraries/services/exception.filter';
 import { MastraService } from '@gitroom/nestjs-libraries/chat/mastra.service';
 import { setSentryUserContext } from '@gitroom/nestjs-libraries/sentry/initialize.sentry';
 
 export const removeAuth = (res: Response) => {
   res.cookie('auth', '', {
-    domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
-    ...(!process.env.NOT_SECURED
-      ? {
-          secure: true,
-          httpOnly: true,
-          sameSite: 'none',
-        }
-      : {}),
+    ...cookieOptions(res.req),
     expires: new Date(0),
     maxAge: -1,
   });
@@ -30,14 +23,7 @@ export const removeAuth = (res: Response) => {
 // of running it elsewhere, and let the app reload without the stale cookie
 const refuseStaleSelection = (res: Response, cookie: string) => {
   res.cookie(cookie, '', {
-    domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
-    ...(!process.env.NOT_SECURED
-      ? {
-          secure: true,
-          httpOnly: true,
-          sameSite: 'none',
-        }
-      : {}),
+    ...cookieOptions(res.req),
     expires: new Date(0),
     maxAge: -1,
   });
@@ -47,12 +33,13 @@ const refuseStaleSelection = (res: Response, cookie: string) => {
 
 const isForeignRequest = (req: Request) => {
   const origin = req.headers.origin;
+  const sites = adminSite(req)
+    ? [adminUrl()]
+    : [process.env.FRONTEND_URL, process.env.MAIN_URL];
   return (
     !!origin &&
     !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
-    ![process.env.FRONTEND_URL, process.env.MAIN_URL].some(
-      (url) => url && new URL(url).origin === origin
-    )
+    !sites.some((url) => url && new URL(url).origin === origin)
   );
 };
 
@@ -106,6 +93,10 @@ export class AuthMiddleware implements NestMiddleware {
       }
 
       if (isSessionOver(payload, user.isSuperAdmin)) {
+        throw new HttpForbiddenException();
+      }
+
+      if (isWrongSite(adminSite(req), user)) {
         throw new HttpForbiddenException();
       }
 

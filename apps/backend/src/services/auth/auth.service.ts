@@ -24,6 +24,7 @@ import {
   emailTexts,
   inLanguage,
 } from '@gitroom/nestjs-libraries/emails/email.texts';
+import { adminUrl, isWrongSite } from '@gitroom/helpers/auth/admin.site';
 
 @Injectable()
 export class AuthService {
@@ -52,7 +53,9 @@ export class AuthService {
     ip: string,
     userAgent: string,
     addToOrg?: boolean | Invitation,
-    pixel?: ReturnType<TrackService['identify']>
+    pixel?: ReturnType<TrackService['identify']>,
+    // the address the request came to (adminSite)
+    site?: boolean
   ): Promise<{
     jwt: string;
     addedOrg: Awaited<ReturnType<OrganizationService['addUserToOrg']>>;
@@ -95,7 +98,13 @@ export class AuthService {
         return obj;
       }
 
-      if (!user || !AuthChecker.comparePassword(body.password, user.password)) {
+      // the same answer for an account of the other address: it does not say
+      // that this one is an administrator
+      if (
+        !user ||
+        !AuthChecker.comparePassword(body.password, user.password) ||
+        isWrongSite(site, user)
+      ) {
         throw new Error('Invalid user name or password');
       }
 
@@ -127,6 +136,9 @@ export class AuthService {
       pixel,
       addToOrg
     );
+    if (isWrongSite(site, user)) {
+      throw new Error('Invalid provider token');
+    }
 
     const joined = await this.joinInvitedOrg(user.id, addToOrg);
     return { ...joined, jwt: await this.jwt(user) };
@@ -344,9 +356,13 @@ export class AuthService {
       .catch((err) => {});
   }
 
-  async forgot(email: string) {
+  async forgot(email: string, site?: boolean) {
     const user = await this._userService.getUserByEmail(email);
-    if (!user || user.providerName !== Provider.LOCAL) {
+    if (
+      !user ||
+      user.providerName !== Provider.LOCAL ||
+      isWrongSite(site, user)
+    ) {
       return false;
     }
 
@@ -363,7 +379,11 @@ export class AuthService {
       texts.resetSubject(),
       inLanguage(
         language,
-        texts.reset(`${process.env.FRONTEND_URL}/auth/forgot/${resetValues}`)
+        texts.reset(
+          `${
+            user.isSuperAdmin ? adminUrl() : process.env.FRONTEND_URL
+          }/auth/forgot/${resetValues}`
+        )
       )
     );
   }
@@ -381,7 +401,7 @@ export class AuthService {
     );
   }
 
-  async forgotReturn(body: ForgotReturnPasswordDto) {
+  async forgotReturn(body: ForgotReturnPasswordDto, site?: boolean) {
     const user = AuthChecker.verifyJWT(body.token) as {
       id: string;
       expires: string;
@@ -393,7 +413,11 @@ export class AuthService {
 
     // a link sent before the password last changed was already used
     const current = await this._userService.getUserById(user.id);
-    if (!current || AuthChecker.signedBefore(user, current.passwordChangedAt)) {
+    if (
+      !current ||
+      AuthChecker.signedBefore(user, current.passwordChangedAt) ||
+      isWrongSite(site, current)
+    ) {
       return false;
     }
 
@@ -461,7 +485,8 @@ export class AuthService {
     redirectUri?: string,
     state?: string,
     stateCookie?: string,
-    addToOrg?: boolean | { orgId: string; role: 'USER' | 'ADMIN'; id: string }
+    addToOrg?: boolean | { orgId: string; role: 'USER' | 'ADMIN'; id: string },
+    site?: boolean
   ) {
     // the mobile app passes redirect_uri and keeps no cookies, the web flow
     // never passes it, so the state nonce is only enforced for the web flow
@@ -483,6 +508,9 @@ export class AuthService {
       user.id,
       provider as Provider
     );
+    if (checkExists && isWrongSite(site, checkExists)) {
+      throw new Error('Invalid user');
+    }
     if (checkExists) {
       // Existing user signing in via OAuth while holding a valid team invite.
       // This path bypasses routeAuth, so join the inviting org here too (OAuth

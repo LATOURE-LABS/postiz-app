@@ -14,7 +14,7 @@ import {
 import { Response } from 'express';
 import { ClientIp } from '@gitroom/nestjs-libraries/user/client.ip';
 import { sessionExpires } from '@gitroom/helpers/auth/session';
-import { getCookieUrlFromDomain } from '@gitroom/helpers/subdomain/subdomain.management';
+import { cookieOptions } from '@gitroom/helpers/auth/admin.site';
 import { AuthService } from '@gitroom/backend/services/auth/auth.service';
 import { AdminSecurityService } from '@gitroom/nestjs-libraries/database/prisma/admin-security/admin-security.service';
 import { AdminCodeDto } from '@gitroom/nestjs-libraries/dtos/admin/admin-code.dto';
@@ -84,14 +84,7 @@ export class AdminController {
 
     const jwt = this._authService.adminJwt(user.id);
     response.cookie('auth', jwt, {
-      domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
-      ...(!process.env.NOT_SECURED
-        ? {
-            secure: true,
-            httpOnly: true,
-            sameSite: 'none',
-          }
-        : {}),
+      ...cookieOptions(response.req),
       expires: sessionExpires(true),
     });
     if (process.env.NOT_SECURED) {

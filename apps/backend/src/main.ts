@@ -18,6 +18,7 @@ import { SubscriptionExceptionFilter } from '@gitroom/backend/services/auth/perm
 import { PostValidationExceptionFilter } from '@gitroom/backend/api/routes/posts.validation.exception';
 import { HttpExceptionFilter } from '@gitroom/nestjs-libraries/services/exception.filter';
 import { ConfigurationChecker } from '@gitroom/helpers/configuration/configuration.checker';
+import { adminSiteMiddleware } from '@gitroom/backend/services/auth/admin.site.middleware';
 import { startMcp } from '@gitroom/nestjs-libraries/chat/start.mcp';
 
 async function start() {
@@ -58,6 +59,8 @@ async function start() {
       ],
     },
   });
+
+  app.use(adminSiteMiddleware());
 
   await startMcp(app);
 

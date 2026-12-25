@@ -27,7 +27,10 @@ const fail = (message) => {
 };
 
 const passwordLink = (id) =>
-  `${process.env.FRONTEND_URL}/auth/forgot/${jwt.sign(
+  `${(process.env.ADMIN_URL || process.env.FRONTEND_URL).replace(
+    /\/+$/,
+    ''
+  )}/auth/forgot/${jwt.sign(
     { id, expires: dayjs().add(20, 'minutes').format('YYYY-MM-DD HH:mm:ss') },
     process.env.JWT_SECRET
   )}`;
